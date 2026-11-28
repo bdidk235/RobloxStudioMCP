@@ -152,6 +152,20 @@ The two habits that produced the long bodies, both subtraction failures:
 restating a measurement that takes one sentence, and carrying an investigation
 that belongs in `EVIDENCE.md`.
 
+## Drive it from Python, not from a configured client
+
+When the thing you are changing is this server, exercise it directly instead of
+through whichever MCP client the machine happens to have configured. A client
+configuration can hide tools, point at a different build, or sit behind a proxy,
+so the surface you observe is that machine's rather than the code's - and a
+result that depends on configuration is not a measurement of a change.
+
+Both direct shapes need no client at all: import the package
+(`PYTHONPATH=python/src python3 -c "from roblox_studio_mcp.extended_server import
+_EXTENDED_TOOLS"`) for the catalog and handlers, or run the real transport with
+`PYTHONPATH=python/src python3 -m roblox_studio_mcp.extended_server`, which speaks
+JSON-RPC over stdin/stdout. The suite already works this way; a live check should
+too, so that two people running the same commit see the same surface.
 ## Working with a live Studio
 
 Any Studio instance you did not launch yourself is off limits unless a user puts

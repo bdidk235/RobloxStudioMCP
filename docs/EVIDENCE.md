@@ -3147,10 +3147,9 @@ warning rather than a failure.
 **The same split showed up independently, same day.** Seven tools left a
 session's catalog - `asset_quality`, `list_place`, `list_plugin_guis` and the four
 multi-player ones - which is exactly the override-only set minus
-`capture_plugin_gui`; that one is absent regardless, because the client's own
-`ROBLOX_STUDIO_MCP_DISABLED_TOOLS` names it (with `subagent`, `upload_image` and
-the four generation tools). Whatever changed that Studio's flags, the set that
-moved is the one this capture pair predicts.
+`capture_plugin_gui`; that one is absent from the session for a separate reason -
+a client-side deny-list on that operator's machine. Whatever changed that
+Studio's flags, the set that moved is the one this capture pair predicts.
 
 **Settles against:** a fresh proxy with no Studio attached that returns 41, or a
 Studio-attached capture with the override file parked that returns 49.
@@ -3345,12 +3344,10 @@ package's own extended descriptions - so the number is recorded rather than
 enforced: `contract/upstream_tools.json` now carries
 `description_chars_total`, and the doctor prints it beside "no drift".
 
-**The deny-list side, measured the same day.** Six of the seven names in this
-client's `ROBLOX_STUDIO_MCP_DISABLED_TOOLS` are still on the default surface
-(`generate_texture`, `generate_mesh`, `segment_mesh`, `generate_material`,
-`subagent`, `upload_image`), so what this session pays is **35 tools, 30,961
-chars**, not 41/33,695. `generate_texture` still advertises its `model`
-parameter while deny-listed.
+**A client-side deny-list hides some of these tools on an operator machine.**
+Membership is that operator's MCP client configuration, outside this repository,
+so this record carries neither the names nor the effective count - only the
+surface Studio relays: 41 tools, 33,695 chars.
 
 Two corrections to the TODO entry: `capture_plugin_gui` is not "gone upstream" -
 it is absent from the *default* surface and present with this machine's overrides
