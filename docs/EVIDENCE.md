@@ -18,8 +18,9 @@ enforced *now*, it is a description of how it was enforced on the day it was wri
 state read the live file: `contract/tools.json` for the generated contract,
 `TODO.md` for open work, `python/tests/` for the gates.
 
-Sections: 25. No line count: a file cannot state its own length and stay true -
-adding this note changed it, and nothing gates it.
+No section or line count: a file cannot state its own length and stay true -
+adding this note changed it. `test_docs_freshness.py` keeps the number from
+coming back.
 
 ## macOS: researched and implemented, still never executed
 
@@ -771,6 +772,11 @@ raw-identity pin, P1/P0.1/consumer-count dispositions.
 
 ## Budget raised to 3,200, and `manage_instance` taught its returns (2026-10-01)
 
+> **Corrected 2026-11-23.** The cap was raised again, to **4,200**, by decision -
+> `contract/build_contract.py` holds the number and the three facts it was raised
+> for. Every figure below is accurate as recorded at 3,200 and is left as written;
+> read them as history of that cap, not as the current budget.
+
 **Ruling (user): raise the cap, do meaningful reductions first, then expand
 what is missing.** This reverses the earlier "never raise the cap, trim
 instead" - because the cap had started dictating tool *behaviour*.
@@ -1041,6 +1047,15 @@ real rather than a silent search failure.
 | `boshyxd/robloxstudio-mcp` (490 stars) | No |
 | `Chrrxs/robloxstudio-mcp` | No |
 | `hope1026/weppy-roblox-mcp` | No |
+
+> **Corrected 2026-11-23.** The survey above is accurate for its date and is
+> left as written. Its row for the built-in Studio MCP no longer holds: that
+> server now relays `save_place` - save without publish, optional version
+> note, Team Create and local files - announced on the DevForum on 2026-11-20
+> (`Studio MCP Server Updates: Video Capture, save_place, and submit_feedback`)
+> and present in this box's live catalog on 2026-11-23. Two claims survive: the
+> cloud `SavePlaceAsync` path is still exposed by no MCP, and publishing is
+> still a manual step.
 
 A global `SavePlaceAsync` code search also showed **unofficial C# bindings** that
 already wrap it (`RobloxCS.Types`, `LUSharp`, `roblox-modloader`). Other
@@ -2288,6 +2303,26 @@ live 15); the merged-list comment in `extended_server.py` stopped quoting counts
 altogether — that was the third place a count rotted; and `rsx-discovery` now
 points at `list_skills` for the roster instead of carrying a closed one.
 
+> **Corrected 2026-11-23, re-corrected 2026-11-24.** Both old names are gone
+> from the *exported* surface, but not because the tracker renamed them:
+> `ToolNames.luac.s` carries `skill` and `list_skills` in **both** 0.747
+> (`785c571294`) and 0.748 (`4f0309a132`). The new names come from the proxy's
+> export, gated by `FFlagAssistantMcpRobloxSkillToolNames` (`true` here). A
+> default-flag catalog on 2026-11-24 shows `get_roblox_skill` /
+> `list_roblox_skills` and no old name. **The earlier version of this note
+> claimed the 0.748 disassembly carries the new names and neither old one; that
+> was wrong**, and the grep it described had never been run against 0.748. A
+> caller on a build without the flag still sees `skill`, which is why the steer
+> table and `extended_skill` handle both spellings.
+>
+> No artifact for this lives in the repository, so re-check it at the source:
+> `https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/<commit>/
+> CompiledPackages/AssistantHarness/<hash>/AssistantHarness/Engine/Providers/ToolNames.luac.s`
+> with commit `785c571294` (0.747) and `4f0309a132` (0.748) and grep for `skill`
+> and `list_skills`. A capture derived from these files cannot show it: the
+> builder rewrites the name through `WIRE_ALIASES` first, so `get_roblox_skill`
+> in `contract/upstream_tool_gates_capture.json` is the alias, not the raw entry.
+
 **Measured 2026-11-08, with a published game and a Studio attached** (place
 115059942886966, universe 10767424665, full access granted on its Assistant MCP
 Permissions page). The scope gate has two tiers: `scopes` passed is checked
@@ -2737,6 +2772,33 @@ string, a zero, and an empty collection are all values; only null and a
 missing key read as absence. The cost of the wrong choice is not a crash -
 it is a wrong answer that reports itself as complete.
 
+### The proxy binary has its own six flags (2026-11-23)
+
+`MEASURED`. `mcp.bat -V` prints `StudioMCP 1.0.0 (1bee6fb)` - a build id the MCP
+handshake does not carry, which is why `build_upstream.py` records it as
+`proxy_version` and `build_snapshot` surfaces it as `proxy.build`.
+
+`mcp.bat -v` logs its own flag loader before the handshake: it parses
+`StudioAppSettings.json`, then `ClientAppSettings.json`, and reports
+`fast flags loaded declared=6 found=5`. The six declared names sit concatenated
+in `StudioMCP.exe` (found with `grep -ao 'FFlag[A-Za-z0-9_]*'`):
+
+- `FFlagStudioMCPCaptureHook` - true
+- `FFlagStudioMCPProxyTokenRotate` - **in neither settings file**; this is the missing sixth
+- `FFlagStudioMCPTelemetryEnabled` - true
+- `FFlagStudioMCPListStudiosFanOut` - true
+- `FFlagStudioMCPProxyTokenEnforce` - true
+- `FFlagStudioMCPReannounceClientOnReconnect` - true
+
+Three consequences. **The proxy is a layer of its own**, over the Assistant's
+registry and relay table: `FFlagStudioMCPCaptureHook` is the proxy-side half of
+video capture, and the list-studios fan-out is proxy behaviour rather than a tool
+gate. **It reads `ClientAppSettings.json` itself**, so a local override changes
+what the proxy offers as well as what Studio runs - which is why a capture is
+profile-tagged instead of assumed. And **a declared flag can be absent from every
+settings layer**, leaving the proxy's own default as the only value in play and
+nothing in `upstream_flags.json` recording it.
+
 ## The process list cost a second per call, and most of it was a duplicate (2026-10-22)
 
 Asked: why does the extended studio list take so long. Measured, same machine,
@@ -3038,3 +3100,218 @@ fixed cutoff.
 **Fourth confirmed "failed but wrote".** After the probe script was destroyed,
 the save reported the ~5 s timeout (5,731 ms) and the file nevertheless shrank
 39,461,292 -> 39,460,346 bytes with `AnchorProbe` and its marker gone from disk.
+
+### An unattached proxy relays its whole catalog (2026-11-24)
+
+The default surface is a property of an **attached Studio**, not of the proxy
+alone. Measured on one connection: a freshly spawned `StudioMCP.exe` (own
+process, no Studio open - `list_roblox_studios` on the same connection answers
+`{"studios": []}`) returns **49** tools from `tools/list`. That is the same 49
+names as `%LOCALAPPDATA%\Roblox\StudioMCP\tools-cache.json`, the proxy's own
+catalog.
+
+The override file is **not** the driver in that state: the same capture was run
+twice, once with `ClientAppSettings.json` present and once with it moved aside
+(sha256 checked before and after the move), and both gave 49. With a Studio
+attached and the file parked, the same command gives **41** - and 39 earlier the
+same day, before `list_plugin_actions` and `open_plugin` appeared (see the gate
+section below).
+
+Three consequences, all of them traps this cost a pass to find:
+
+* **A pin cannot be re-captured without a Studio.** `--live` from a shell with
+  no Studio open writes the *unfiltered* catalog into
+  `contract/upstream_tools.json` while labelling it `profile: default`. Both
+  files were reverted after this was noticed.
+* **The doctor used to invite exactly that refresh.** With no Studio attached it
+  printed ten `new <tool>: upstream added a tool ... refresh the snapshot to
+  record it` warnings, whose fix is the wrong pin. Extra live tools are now
+  reported once as `ungraded` when step 3 found no Studio;
+  `compare_snapshot(..., studio_attached=False)` carries the rule. A *missing*
+  pinned tool still fails there, because nothing filters a detached list.
+* **`LOCALAPPDATA` is only half the provenance gap.** With it set to the Windows
+  tree, `--live` records `overrides: present` and `absent` correctly (both
+  observed). What remains is the Studio: the field can only be honest about a
+  capture that had one.
+
+**Confirmed the same day, with a Studio this session launched.** A copy of
+`Template_95206881` in Windows temp, launched through `RobloxStudioBeta.exe
+--task EditFile`, override file parked (sha256 `5807085f...` before and after),
+one instance attached, `--live --profile default` -> **41 tools, `overrides:
+absent`, `profile: default`**, and `doctor` reported `OK 1 Studio instance(s)`
+plus `OK 41 tools, no drift`. That is the pin now committed: the earlier
+39-tool capture is superseded, and the difference is additive
+(`list_plugin_actions`, `open_plugin`), which the grading policy treats as a
+warning rather than a failure.
+
+**The same split showed up independently, same day.** Seven tools left a
+session's catalog - `asset_quality`, `list_place`, `list_plugin_guis` and the four
+multi-player ones - which is exactly the override-only set minus
+`capture_plugin_gui`; that one is absent regardless, because the client's own
+`ROBLOX_STUDIO_MCP_DISABLED_TOOLS` names it (with `subagent`, `upload_image` and
+the four generation tools). Whatever changed that Studio's flags, the set that
+moved is the one this capture pair predicts.
+
+**Settles against:** a fresh proxy with no Studio attached that returns 41, or a
+Studio-attached capture with the override file parked that returns 49.
+
+### One of the twelve unresolved gates resolves (2026-11-24)
+
+`StudioAppSettings.json` is rewritten by Studio on each start, so the flag
+snapshot (captured 2026-11-23) had aged. Re-read on 2026-11-24 (11:17:23Z,
+27,972 keys against 27,933): **377 -> 378 flags**, the addition being
+`FFlagAssistantActivatePluginTool = true`. That resolves one of the twelve gates
+in `contract/upstream_tool_gates.json` that read `default: null` - the ones on
+`list_plugin_actions` and `open_plugin` - leaving **eleven**, each named in the
+generated file.
+
+The eleven are not a parsing gap. Ten are flags Studio's settings file simply
+does not record (`FFlagAssistantAssetQualityTool`, `...AvatarAutoSetupTool`,
+`...AvatarGenTool`, `...ListPluginGuisTool`, `...McpListPlaceTool`,
+`...MultiPlayerAgents`, `...OpenCloudInvokeTool`, `FFlagDebugLogAssistantUI`,
+`FFlagPlaytestVision`, `EngineFeatureAssistantExecuteLuauArguments`), and the
+eleventh is a computed `FlagUtils.getIsAnimationGenEnabled()`. Three of the ten
+have a **suffixed sibling** in the same file (`...AvatarAutoSetupTool5`,
+`...OpenCloudInvokeTool2`, `...ExecuteLuauArguments2`) which is deliberately not
+merged: a suffix is a different flag, and merging it would be a guess recorded as
+a measurement.
+
+**Corroborated by a capture, not just by a settings file.** A default-flag
+capture taken later the same day - a Studio this session launched with
+`ClientAppSettings.json` parked - relays **41** tools: the 39 above plus
+`list_plugin_actions` and `open_plugin`, which are exactly the two tools this
+flag gates in the map. That is consistency, not the flip test: it shows the relay
+table and the recorded default agree, and it does not prove the flag is the only
+thing deciding them.
+
+Resolving the rest is the method the flags builder already names - flip one flag,
+diff `tools/list`. It needs a Studio and a launch per flag.
+
+**Settles against:** a settings file that records one of those names exactly, a
+flip that shows a suffixed sibling really gates the tool, or a default-flag
+capture that relays the two plugin tools while this flag reads anything but
+`true`.
+
+### Beta features are per account, and they do not decide this surface (2026-11-24)
+
+Two reads of Studio's **Beta Features** dialog, same build, different accounts:
+
+* **This machine's account** - *Animation Generation in Assistant* on,
+  *Playtest Agent* on, *Auto-Enable Upcoming Features* on.
+* **An account that has never opened a place** - *Animation Generation in
+  Assistant* **on**, *Playtest Agent* **off**. This is the strongest baseline
+  available: a brand-new account with no place history, so the default-on set is
+  not something Studio derived from local use. Whether it survives opening a
+  place is not established.
+
+So the beta set belongs to the account, not to the build, and a never-used
+account does not start empty. **Confirmed by the account owner on 2026-11-24**:
+the toggles are per account. That is testimony rather than a measurement this
+tree can reproduce - no file here carries the set, and the settings file is
+silent on it, which is why the limit is stated rather than papered over.
+
+**What that does not mean is that betas explain the relayed surface.** Reading
+the two tools the dialog names, in `contract/upstream_tool_gates.json`:
+
+| tool | relay cell (external) | relayed | reading |
+|---|---|---|---|
+| `generate_animation` | `FFlagAssistantAnimationGenEnableExternalMCP`, recorded `true` | yes | the relay layer offers it; no beta is needed to explain it |
+| `look` | `never` | no | offered to no MCP client on any account, whatever `FFlagPlaytestVision` says |
+
+An earlier version of this section claimed both as beta effects, and called
+`look` "relayed while its only gate is unrecorded". **Both were wrong**: `look`
+is not relayed at all, and `generate_animation` is explained by a recorded relay
+flag. A name match is not a mechanism, and the relay cell is where the answer
+actually lives.
+
+What the settings file *can* see of a beta is its rollout flags, not the
+account's choice - all three are recorded:
+`FFlagAnimationGenerationInAssistantBetaFeature2 = true`,
+`FIntAnimationGenerationInAssistantBetaFeatureRolloutPercent = 100`,
+`FStringAnimationGenerationInAssistantBetaFeatureUrl` (a devforum URL).
+
+What remains genuinely unexplained: two pinned tools whose relay cell names flags
+that nothing records - `generate_avatar` (`FFlagAssistantAvatarGenTool`) and
+`open_cloud_invoke` (`EngineFeatureAssistantExecuteLuauArguments`,
+`FFlagAssistantOpenCloudInvokeTool`). Those, not the two betas in the dialog, are
+the candidates for a switch outside the settings file - though Roblox's own docs
+list both tools (see *What Roblox's own docs say*), so "unrecorded" says nothing
+about whether the tool ships.
+
+**The account's beta choice is recorded nowhere local, at any stage.** This
+environment's secrets gate refuses to read `AssistantSettings/<userId>.json`
+directly, so the files were supplied for inspection on 2026-11-24. The
+never-opened-an-account's file was `{"AssistantSkillsCloudMigrated": true}` (44 B).
+The file is **not append-only** - keys come and go between starts:
+
+| stage | size | what changed |
+|---|---|---|
+| account created, no place | 44 B | `AssistantSkillsCloudMigrated` alone |
+| place opened, MCP server off | 100 B | +`integrations: {integrations: []}` |
+| MCP server enabled, prompt sharing off | 259 B | +`mcp-server.enabled: true`, `mcp-prompt-sharing.enabled: false`, `AssistantMcpCaptureHooksInstalled: false` |
+| place start, MCP already on | 211 B | `integrations` back, `AssistantMcpCaptureHooksInstalled` gone |
+| new start, default flags | 155 B | `integrations` gone; the two `mcp-*` keys and the migration flag remain |
+
+So `AssistantMcpCaptureHooksInstalled` is per-install state that does not
+survive a start, and `integrations` is written when the list is populated rather
+than re-created empty on every launch. Across these five files the only keys
+present at every stage are `mcp-server.enabled`, `mcp-prompt-sharing.enabled`
+and `AssistantSkillsCloudMigrated`.
+
+The used account's file adds the local preferences and the tool state
+(`AssistantDisabledSkills: []`, `AssistantModeToolStates: {Agent: {execute_luau:
+true}}`, `AssistantEnabledSkills` with six `rbx-*` names,
+`approvedUploadDirectories`, `UseElevatedCapabilities: false`), plus the disabled
+`RSX` integration.
+
+**No beta key appears at any stage, including after a place was opened.** So the
+dialog is not merely the best local evidence of the beta set - it is the only
+one, and "did the set survive opening a place" cannot be answered from the file
+at all.
+
+The account-level switches that *are* recorded locally, none of them a beta:
+
+| key | value here | what it decides |
+|---|---|---|
+| `mcp-server.enabled` | `true` | the Studio MCP server toggle the doctor's FIX names |
+| `AssistantModeToolStates` | `{Agent: {execute_luau: true}}` | the per-mode allowlist - "may this model call it in this mode" - which the gate map deliberately excludes |
+| `AssistantDisabledSkills` | `[]` | which `rbx-*` skills the Assistant hides |
+| `integrations` | one `RSX` entry at `http://127.0.0.1:8765/mcp`, `disabled: true` | external MCP wiring, not the relay table |
+
+What an MCP client is offered is still the relay table's answer, and the per-mode
+allowlist is a different question; that boundary is why the gate map exists.
+
+**Settles against:** a copy of the surface captured with only the two dialog betas
+changed that adds or removes a pinned tool, or one of those two unexplained gates
+resolving to a name the settings file records.
+### What Roblox's own docs say (checked 2026-11-26)
+
+Not a measurement of this machine: `Roblox/creator-docs`, `content/en-us/studio/mcp.md`
+and `.../mcp-open-cloud.md`, read from `raw.githubusercontent.com/Roblox/creator-docs/main`.
+
+* **Both unexplained tools are documented product surface.** `mcp.md` carries a row
+  each for `generate_animation` ("Generates an R15 animation from a text prompt, or
+  converts an existing R6 animation to R15 from its asset ID") and `generate_avatar`
+  ("Generate a new rigged, animatable R15 avatar"). So the unrecorded relay gates
+  (`FFlagAssistantAvatarGenTool`, `FFlagAssistantAnimationGenTool`) are a fact about
+  this machine's settings file, not evidence that either tool is experimental.
+* **`open_cloud_invoke` is first-class in the docs too**, with per-game permissions
+  stored on the account ("Only you can change your permissions. Your client can't
+  enable them on its own"), which matches a tool relayed while
+  `FFlagAssistantOpenCloudInvokeTool` records nowhere.
+* **The docs lag the skill rename.** `mcp.md` still lists `skill`, not
+  `get_roblox_skill` / `list_roblox_skills` - independent support for the finding
+  that the new names are the proxy's export rather than a rename in `ToolNames`.
+* **One row contradicts the shipped schema.** `mcp.md` says `screen_capture` "can
+  also record video" during a playtest; the live `screen_capture` takes only
+  `capture_id`, `camera_position`, `look_at_position` and `studio_id`, and its own
+  description sends motion to `video_capture` - a separate tool taking
+  `datamodel_type`, `is_start`, `studio_id`. The repo's steer ("motion is not
+  here") matches the schema, not the docs page.
+* **Provenance cross-check.** The tracker's `roblox` branch head is `4f0309a13265`
+  (2026-11-17) and its `version.txt` reads `0.748.0.7481526` - the build installed
+  here. So the `0.748` commit the gate map's provenance cites is the tracker's
+  current head, not a stale branch.
+
+**Settles against:** a `mcp.md` revision that drops those rows, or a `screen_capture`
+schema that grows video parameters.

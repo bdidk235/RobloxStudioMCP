@@ -113,9 +113,40 @@ id genuinely presents as "place is not open" and both want the same recovery.
 ## When nothing works
 
 ```
-python -m roblox_studio_mcp.doctor            # proxy, handshake, Studio, snapshot drift
-python -m roblox_studio_mcp.doctor --upstream # grade the live tool list vs contract/upstream_tools.json
+python -m roblox_studio_mcp.doctor            # proxy, handshake, Studio, then step 4 grades the live list
+python contract/build_upstream_flags.py --search Assistant  # which flags exist, and whether they default off
+python contract/build_tool_gates.py --search auto_setup_avatar  # what gates a tool, and whether a client is offered it
+python contract/build_upstream.py --live --profile default  # re-pin the relayed surface, Windows shell, no ClientAppSettings.json
 ```
+
+A tool missing from both catalogs is a flag question, not a drift question: a
+flag can be defined and defaulted off, and then the tool never appears while
+the relayed surface disagrees with nothing. `contract/upstream_flags.json`
+records that half - the build's own defaults, from the Studio client's settings
+file, with no server and no Studio needed to read it.
+
+One switch sits outside that file and is *not* a hidden explanation for the
+surface: Studio's **Beta Features** dialog is per **account** (measured
+2026-11-24 - this account has two on; an account that has never opened a place
+has `Animation Generation in Assistant` on and `Playtest Agent` off). What a
+client is offered is still decided by the relay cell: `generate_animation` is
+offered because a recorded flag says so, and `look` is offered to nobody. Two
+pinned tools remain unexplained by any recorded flag - `generate_avatar` and
+`open_cloud_invoke`.
+
+The doctor spawns its own proxy, and that fresh connection can report "no Studio
+instances" while your working session has one attached - observed once, cleared
+by a Studio relaunch, cause not established. Treat it as "re-run", not as
+"Studio is closed". Step 4 still runs either way: it grades the `tools/list` the
+proxy already answered, which needs no Studio at all.
+
+Which flag gates which tool is a third question, and two layers answer it
+differently: `contract/upstream_tool_gates.json` records both, because either
+alone misleads. The Assistant's registry drops a tool whose flag is off, while
+the relay table decides what an MCP client is offered - and it offers some tools
+unconditionally. `auto_setup_avatar` is the case that proved they are not the
+same table: relayed, gated in the registry, and the gate is not in the settings
+file at all.
 
 Then the gates, from the repo root:
 

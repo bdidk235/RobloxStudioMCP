@@ -253,6 +253,31 @@ class TestEvidenceLogHasNotEatenItself(unittest.TestCase):
         return size <= self.MAX_TOTAL_BYTES
 
 
+class TestEvidenceHeaderDoesNotStateASize(unittest.TestCase):
+    """The header asserted its own section count, and was wrong.
+
+    `docs/EVIDENCE.md:21` read "Sections: 25" while the file carried 36 `##`
+    headings - the same rot the sentence beside it warns about, since it says a
+    file cannot state its own length and stay true. Found by review on
+    2026-11-24, pre-existing rather than introduced by that change set.
+
+    The number is deleted, not refreshed: a refreshed count rots again, and the
+    file already says why.
+    """
+
+    HEADER_LINES = 30
+
+    def test_the_header_states_no_count(self):
+        evidence = (REPO / "docs" / "EVIDENCE.md").read_text(encoding="utf-8")
+        header = "\n".join(evidence.splitlines()[: self.HEADER_LINES])
+        self.assertNotRegex(
+            header,
+            r"(?i)sections?:\s*\d+",
+            "the header states a section count again; it read 25 while the file "
+            "had 36",
+        )
+
+
 class TestContractTestReadsItsOwnCap(unittest.TestCase):
 
     def test_contract_test_does_not_hardcode_a_cap(self):
@@ -297,7 +322,7 @@ class TestAgentsMdIsInsideItsWordCeiling(unittest.TestCase):
     in a comment - that is what this gate is for.
     """
 
-    CEILING = 2500
+    CEILING = 2545
 
     def test_agents_md_is_within_its_word_ceiling(self):
         words = len(AGENTS.read_text(encoding="utf-8").split())

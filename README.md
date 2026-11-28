@@ -345,9 +345,10 @@ with the one to reach for first.
 **Full detail for every tool** — inputs, outputs, and exact failure modes:
 `docs/index.html` has a catalog, `contract/tools.json` is the generated contract,
 and `extended_skill` serves the seven `rsx-*` skills covering this transport's
-traps. Roblox ships its own `rbx-*` skills through the relayed `skill` tool for
-**engine** questions; `src/roblox_studio_mcp/skills/README.md` has the routing
-table for which wire a question is actually on.
+traps. Roblox ships its own `rbx-*` skills through the relayed
+`get_roblox_skill` / `list_roblox_skills` tools for **engine** questions (it was
+a single `skill` tool until the 2026-11-23 catalog); `src/roblox_studio_mcp/skills/README.md`
+has the routing table for which wire a question is actually on.
 
 ## Traps
 

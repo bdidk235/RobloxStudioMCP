@@ -97,9 +97,13 @@ AGENTS.md on 2026-10-03 - they are not specific to this repository.
    - **Never** use "saveinstance" scripts - executor-based exploit tooling that
      works by ignoring Roblox's ownership and auth model. Same reason as rule 1:
      the mechanism is the violation. `docs/EVIDENCE.md` records why, unnamed.
-   - **No MCP exposes any of this.** Not the official `Roblox/studio-rust-mcp-server`
-     (6 tools), not the built-in Studio MCP (34 documented tools), and not the
-     four community servers checked. Source and method in `docs/EVIDENCE.md`.
+   - **No MCP exposed any of this at survey time.** Not the official
+     `Roblox/studio-rust-mcp-server` (6 tools), not the built-in Studio MCP
+     (34 then), and not the four community servers checked; method in
+     `docs/EVIDENCE.md`. **Corrected 2026-11-23:** it now relays `save_place` -
+     save without publish, Team Create and local files - so that half is false;
+     cloud `SavePlaceAsync` and publishing remain unexposed. Current relayed
+     count: `contract/upstream_tools.json`.
 4. **Run the gates before claiming anything works.** `pytest`, which already
    includes the type gate. A gate that has not been run is not a gate.
 ## Gates
@@ -199,7 +203,7 @@ roblox-studio:1+task:EditPlace+placeId:<id>+universeId:<id>
 ## MCP Server
 
 Uses the **extended** Studio MCP server (`roblox_studio_mcp.extended_server`),
-which adds **16** tools on top of the raw Studio MCP tools:
+which adds **17** tools on top of the raw Studio MCP tools:
 
 - `extended_write_script` - full-body script replacement with status return (`created` / `wrote` / `unchanged`)
 - `extended_update_script` - batch edits with graceful skipping (`skip_missing`, `skip_no_ops`) and structured `UpdateResult`
@@ -211,6 +215,7 @@ which adds **16** tools on top of the raw Studio MCP tools:
 - `extended_execute_luau_from_file` - execute Luau source read from a local file
 - `extended_breakpoints` / `extended_clear_breakpoints` - non-halting logpoints
 - `extended_capture` - lossless PNG
+- `extended_tree_snapshot` - bounded instance tree: className, child counts, `debugId`, truncation flags
 - `extended_skill` - transport skills, read before driving the transport
 - `extended_studio_identity` / `extended_list_studios` - instance targeting
 - `extended_wait_for` - host-side polling, the only way to wait

@@ -21,6 +21,49 @@
 
 ## Open items
 
+- [x] **DONE 2026-11-23 — Studio's skill drift reported upstream.** `rbx-device-simulator-lua` says `execute_luau` cannot read `PlayerGui` in Play (three places) and to call a nonexistent `set_active_studio` (five); `submit_feedback` sent, 1,589 bytes, acknowledged. `rbx-*` skills are read-only here (`edit_skill` answers not found), so the correction we control is the steer text plus the `rsx-targeting.md` note.
+
+- [x] **DONE 2026-11-24 — the pin is the default surface again: 39 tools, doctor PASS.** *(Superseded later the same day: 41, see the second 2026-11-24 entry.)*
+  Captured from a Studio this session launched with `ClientAppSettings.json`
+  moved aside; backup kept, file restored, Studio stopped afterwards. Against
+  49 with overrides: ten tools were override-only and are gone (`asset_quality`,
+  `capture_plugin_gui`, `list_place`, `list_plugin_actions`, `list_plugin_guis`,
+  `open_plugin`, four multi-player), and `video_capture` stayed. The dump
+  records `overrides: unknown`, not `absent`, because the capturing shell had no
+  `LOCALAPPDATA` - the profile was explicit and the file's absence was checked
+  by hand, but the field cannot vouch for it and does not pretend to. That gap
+  is now closed for future captures: `--live` writes `profile` into the dump, so
+  intent and verifiable state are both recorded (added after review). `docs/catalog.js` gained
+  `video_capture` / `get_roblox_skill` / `list_roblox_skills` and lost the two
+  dead skill rows; the gate map re-joined to 39 relayed; `doctor` reports
+  39 tools, no drift.
+  **Corrected in the same pass:** the skill rename is not a `ToolNames` change.
+  Both 0.747 and 0.748 carry `skill` / `list_skills`; the proxy exports
+  `get_roblox_skill` / `list_roblox_skills` behind
+  `FFlagAssistantMcpRobloxSkillToolNames` (true here). An earlier note claimed
+  the 0.748 disassembly held the new names - it never did, and that grep had not
+  been run.
+
+- [x] **DONE 2026-11-24 — the pin is 41 tools, from a default-flag Studio, with
+  both provenance fields filled.**
+  `LOCALAPPDATA` pointed at the Windows tree, `ClientAppSettings.json` moved
+  aside (sha256 `5807085f` before and after), a temp copy of the
+  `Template_95206881` baseplate opened through `RobloxStudioBeta.exe --task
+  EditFile`, one instance attached: `--live --profile default` wrote **41
+  tools, `overrides: absent`, `profile: default`**, and `doctor` reported
+  `OK 1 Studio instance(s)` plus `OK 41 tools, no drift`. Eight tools are
+  override-only; the two of the earlier ten that now relay without overrides
+  (`list_plugin_actions`, `open_plugin`) do so because Studio records
+  `FFlagAssistantActivatePluginTool = true`. The 39-tool entry is superseded.
+  A proxy with **no** Studio attached still answers 49 (its whole catalog), so
+  extras are graded `ungraded` there instead of "upstream added a tool". Both
+  measurements and the falsifiers: `docs/EVIDENCE.md`, *An unattached proxy
+  relays its whole catalog*.
+  **Beta features are per account**, not per build, and they do not explain the
+  surface: `generate_animation` relays on a recorded flag, `look` is offered to
+  nobody. Two pinned tools stay unexplained: `generate_avatar`, `open_cloud_invoke`.
+  Correction and falsifiers: `docs/EVIDENCE.md`, *Beta features are per account*.
+
 - [x] **DONE 2026-10-08 — `extended_skill` shipped 0 skills, and said nothing.** Measured before and after by building the wheel and installing it into a clean venv: the wheel had 29 entries, none of them markdown, because `skills/` sat at the repository root, outside the package, so `package-data` could not reach it. The loader then turned the miss into `[]` and the tool answered a successful call with an empty catalogue — the silent-empty class in this project's own terms, with a docstring above it asserting the opposite. Fixed both halves: the skills moved to `python/src/roblox_studio_mcp/skills/` with `["py.typed", "skills/*.md"]` in `package-data`, and `load_skills()` raises rather than returning empty. Verified by build: 37 wheel entries, 8 markdown, and 7 skills loaded from the installed copy. Full measurement and rejected alternatives in `docs/EVIDENCE.md`, *The skills were not in the wheel at all*.
 
 - [x] **DONE 2026-10-08 — the skills folder move invalidated two paths that nothing guarded.** `test_skill_refs.py` computed its own folder from the test file's location, so after the move it would have globbed a directory that no longer exists and **passed vacuously**; `contract/find_unused_python.py` scanned a stale `skills/` path. Both updated, and `test_skill_refs.py` now fails if its folder disappears instead of iterating over nothing. The general shape: a test that derives its input from a path it does not assert is one rename away from being a test that cannot fail.
@@ -140,7 +183,7 @@
 
 - [x] **RETRACTED 2026-10-03 — moot: the repo is Python-only and the Node client is gone, so there is no second implementation left to wire up.** ~~The one real difference: identity resolution — and the code is already written.** `logid.ts` (86 KB) and `locks.ts` are ported and tested; `logid.test.ts` has 60-odd references. What is missing is the **call site**: `instance.ts` never imports `logid.ts`, so `listStudioProcesses` derives role and place from the command line (`processRows`, `roleFromCommandLine`, `placeFromCommandLine`) and `stopProcess(pid)` has no PID to be given. With two Studios on one place — the current state on this machine, both named `Place1` — Node **cannot say which is which**, so `action=stop` refuses rather than terminating the wrong process. **Closing it is now a wiring change, not a port: import `logid.ts` where `processRows` supplies role and place, and decide what a log with no PID does — it must be an error, never a silent "no identity".** Corrected 2026-10-03; this item previously said the module was unported and put the figure at 1,012 lines, which was wrong.~~
 
-- [ ] **Description budget: 17 tools, 8 chars of headroom.** Re-measured 2026-11-11 after `extended_update_script` gained its anchoring parameters: **3,192 of 3,200** (live figures in `contract/tools.json`). *History: 2,897 when first written (drifted); 3,025 on 2026-10-05 (175 headroom); 3,104 on 2026-10-14 after the `extended_skill` rbx-relay note (96 headroom); 3,126 at `f9ec8b8`; 2,705 after the three longest descriptions were rewritten to steering-only (`b611d92`); 2,916 after the four missing steering notes were added back (`b090bf7`); 3,084 on 2026-10-20 after `extended_tree_snapshot` (168 chars) was added as the 17th tool; 3,192 on 2026-11-11.* **8 chars is not a word** - the next addition has to be funded by trimming, not by headroom, and a new tool remains a decision for the user, not an accident.
+- [x] **SUPERSEDED 2026-11-23 — description budget: 17 tools, 8 chars of headroom.** Re-measured 2026-11-11 after `extended_update_script` gained its anchoring parameters: **3,192 of 3,200** (live figures in `contract/tools.json`). *History: 2,897 when first written (drifted); 3,025 on 2026-10-05 (175 headroom); 3,104 on 2026-10-14 after the `extended_skill` rbx-relay note (96 headroom); 3,126 at `f9ec8b8`; 2,705 after the three longest descriptions were rewritten to steering-only (`b611d92`); 2,916 after the four missing steering notes were added back (`b090bf7`); 3,084 on 2026-10-20 after `extended_tree_snapshot` (168 chars) was added as the 17th tool; 3,192 on 2026-11-11.* **8 chars is not a word** - the next addition has to be funded by trimming, not by headroom, and a new tool remains a decision for the user, not an accident. **What ended it, 2026-11-23:** a deliberate raise, `TOTAL_CAP` 3,200 -> **4,200**, for three facts the descriptions could not carry - the skill namespace (`rsx-*` local, everything else relayed, roster on another tool), the PNG-vs-video split, and `started_but_unidentified` meaning do not relaunch. Usage went 3,509 at the raise, 3,747 after the `execute_luau` datamodel correction, leaving **453**. The trimming argument above is history, not policy: the number lives in `contract/build_contract.py`, and `AGENTS.md`'s budget section still forbids quoting a figure.
 
 - [x] **DONE 2026-10-20 — `extended_tree_snapshot` built and verified live; the peer has its dependency.** A cross-session peer (Linux-side, scoping its own agent-facing server) asked on 2026-10-20 whether to plan around a bounded live-tree read here. It is built: `extended/snapshot.py`, advertised as `extended_tree_snapshot` (17th tool, 168 chars of description; total **3,084 of 3,200**), with `python/tests/test_tree_snapshot.py` (29 tests). Live against the user's scoped Studio: a subtree walk returned 200 nodes with `truncated`/`depth_limited` set, the whole tree at `max_nodes=1000` returned 1,000 nodes in 70,171 chars, a non-existent path returned `ERR NOT_FOUND`, and a deliberately over-cap walk **truncated the return channel and the guard caught it** (`SIZE_LIMIT`, not a half-read tree).
   *What it is:* a bounded read of the instance tree — nodes with className and child counts, plus flags for what was cut. **Not a diff**: the previous snapshot and the comparison belong to the consumer's store, because this server keeps no state and should not grow any. The seam is one-way by design.
@@ -154,7 +197,7 @@
 
 - [ ] **The PrintWindow *implementation* is not in the repo - only its measurement is.** Worth being precise about, because the 48-205 ms figure reads as though the code exists. It does not: no `PrintWindow` call exists in `python/src`. The chain up to the PID is built (`logid.resolve`), but the window tail is not written, so shipping it is new code, not wiring.
 
-- [ ] **Upstream text grows, and our cap does not cover it.** Measured 2026-10-20 on a live capture: `skill`'s description went 3,011 → 4,860 chars (**+1,849**) in nine days, and `generate_texture` gained an optional `model` parameter. Both are the grader's WARNINGs, and the warning says why: "the list is paid on every session". The 3,200-char cap in this repo governs **our own extended tools** only — relayed text is outside it, so upstream can add a session's worth of tool list and this repo's budget says nothing. **Re-measured 2026-11-05 after the Open Cloud release:** `skill` 4,860 → 8,997 (**+4,137**, it embedded the then-enabled 15 of 17 entries) and the relayed total 26,809 → 34,933 chars (**+8,124, +30%**) across 28 → 35 tools. **Re-measured again 2026-11-08:** `skill` 10,013 chars embedding 17 of 17, total 35,807 - the embedded set follows the operator's roster, so its length moves with a settings change and not with the server. **2026-11-11:** the surface itself moved, 35 → 38 tools (`generate_animation`, `save_place`, `submit_feedback`), total 38,535 chars. See `docs/EVIDENCE.md`, *Upstream surface drifted 28 → 35*. Two consequences remain: the `generate_texture` case is a **deny-listed tool that gained capability while disabled**, so the deny-list's rationale needs a look rather than a silent keep; and the `capture_plugin_gui` entry in the operator deny-list is now moot (the tool is gone upstream). Neither is a code change - both are operator decisions, and the config lives outside the repo.
+- [ ] **Upstream text grows, and our cap does not cover it.** Measured 2026-10-20 on a live capture: `skill`'s description went 3,011 → 4,860 chars (**+1,849**) in nine days, and `generate_texture` gained an optional `model` parameter. Both are the grader's WARNINGs, and the warning says why: "the list is paid on every session". The description cap in this repo (3,200 then, **4,200 since 2026-11-23**) governs **our own extended tools** only — relayed text is outside it, so upstream can add a session's worth of tool list and this repo's budget says nothing. **Re-measured 2026-11-05 after the Open Cloud release:** `skill` 4,860 → 8,997 (**+4,137**, it embedded the then-enabled 15 of 17 entries) and the relayed total 26,809 → 34,933 chars (**+8,124, +30%**) across 28 → 35 tools. **Re-measured again 2026-11-08:** `skill` 10,013 chars embedding 17 of 17, total 35,807 - the embedded set follows the operator's roster, so its length moves with a settings change and not with the server. **2026-11-11:** the surface itself moved, 35 → 38 tools (`generate_animation`, `save_place`, `submit_feedback`), total 38,535 chars. See `docs/EVIDENCE.md`, *Upstream surface drifted 28 → 35*. Two consequences remain: the `generate_texture` case is a **deny-listed tool that gained capability while disabled**, so the deny-list's rationale needs a look rather than a silent keep; and the `capture_plugin_gui` entry in the operator deny-list is now moot (the tool is gone upstream). **2026-11-23:** `skill` is gone (replaced by `get_roblox_skill` / `list_roblox_skills`), so that rationale is moot - but `generate_texture` is **not** gone: the proxy still lists it and only this repo's deny-list hides it. That distinction was recorded wrongly here and is corrected above. Neither is a code change - both are operator decisions, and the config lives outside the repo.
 
 - [ ] **`ExecuteMultiplayerTestAsync` still unverified**, and blocked behind a real constraint: a direct call blocks past the 120 s tool-call timeout, while `task.spawn` around it dies with the call's context and can wedge the test service. Those two are in tension, and resolving it needs either a way to hold a call open (a scratch instance acting as a mailbox) or a persistent host. The `-task StartServer` route sidesteps it for `AddPlayers`, but not for ending a test with a result value.
 
@@ -413,6 +456,7 @@ committed to the worktree.
    directly (`StudioMCP.exe` under `Versions/version-*/`), and driving
    `MCPClient(PROXY, [], shell=False)` works. The gap is the launch default, not
    the proxy.
+
 3. **The doctor's tests fail on Linux** for the same reason: they default to
    `cmd.exe` to launch the fake proxy.
 
