@@ -1,0 +1,637 @@
+{
+  "_comment": "Derived from the Roblox client tracker, not from StudioAppSettings.json. Inputs are not in this repository - refresh with 'python contract/build_tool_gates.py --from <tracker checkout>'. Generated file; do not hand-edit.",
+  "trust": "upstream_tool_gates",
+  "sources": {
+    "repo": "MaximumADHD/Roblox-Client-Tracker",
+    "branch": "roblox",
+    "build": "0.748.0.7481526",
+    "commit": "4f0309a13265353b6f60979162b44160c7cff303",
+    "names": "CompiledPackages/AssistantHarness/575fc8d9/AssistantHarness/Engine/Providers/ToolNames.luac.s",
+    "registry": "BuiltInStandalonePlugins/Assistant/Src/Util/StudioTools.luac.s",
+    "relay": "BuiltInStandalonePlugins/Assistant/Src/Host/startMcpHost.luac.s",
+    "aliases": {
+      "skill": "get_roblox_skill",
+      "list_skills": "list_roblox_skills"
+    }
+  },
+  "tool_count": 57,
+  "tools": {
+    "ask_for_input": {
+      "internal_name": "AskInput",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "ask_questions": {
+      "internal_name": "QuestionAnswer",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "asset_quality": {
+      "internal_name": "AssetQuality",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantAssetQualityTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantAssetQualityTool"
+        ],
+        "external": [
+          "FFlagAssistantAssetQualityTool"
+        ]
+      }
+    },
+    "auto_setup_avatar": {
+      "internal_name": "AvatarAutoSetup",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantAvatarAutoSetupTool"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "capture_plugin_gui": {
+      "internal_name": "CapturePluginGui",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantListPluginGuisTool",
+        "FFlagAssistantCapturePluginGuiTool"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantListPluginGuisTool",
+          "FFlagAssistantCapturePluginGuiTool"
+        ]
+      }
+    },
+    "character_navigation": {
+      "internal_name": "CharacterNavigation",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "cloud_execute_luau": {
+      "internal_name": "CloudExecuteLuau",
+      "listed_in": null,
+      "registry_gated_by": [],
+      "relay": null
+    },
+    "complete_todo_items": {
+      "internal_name": "CompleteTodoItems",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "create_skill": {
+      "internal_name": "CreateSkill",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": [
+          "FFlagAssistantMcpListSkillsTool"
+        ]
+      }
+    },
+    "edit_skill": {
+      "internal_name": "EditSkill",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": [
+          "FFlagAssistantMcpListSkillsTool"
+        ]
+      }
+    },
+    "execute_luau": {
+      "internal_name": "ExecuteLuau",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "finalize_plan": {
+      "internal_name": "FinalizePlan",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "from_history": {
+      "internal_name": "FromHistory",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "generate_animation": {
+      "internal_name": "AnimationGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FlagUtils.getIsAnimationGenEnabled()"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": [
+          "FFlagAssistantAnimationGenEnableExternalMCP"
+        ]
+      }
+    },
+    "generate_avatar": {
+      "internal_name": "AvatarGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantAvatarGenTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantAvatarGenTool"
+        ],
+        "external": [
+          "FFlagAssistantAvatarGenTool"
+        ]
+      }
+    },
+    "generate_material": {
+      "internal_name": "MaterialGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "generate_mesh": {
+      "internal_name": "MeshGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "generate_procedural_model": {
+      "internal_name": "PrimitiveGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "generate_scene": {
+      "internal_name": "GenerateScene",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantGenerateLayoutTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantGenerateLayoutTool"
+        ],
+        "external": [
+          "FFlagAssistantGenerateLayoutTool"
+        ]
+      }
+    },
+    "generate_texture": {
+      "internal_name": "TextureGen",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantTextureGenTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantTextureGenTool"
+        ],
+        "external": [
+          "FFlagAssistantTextureGenTool"
+        ]
+      }
+    },
+    "get_console_output": {
+      "internal_name": "GetConsoleOutput",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "get_studio_state": {
+      "internal_name": "GetStudioState",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "http_get": {
+      "internal_name": "HttpGet",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "insert_asset": {
+      "internal_name": "AssetInsert",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "inspect_instance": {
+      "internal_name": "InspectInstance",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "list_place": {
+      "internal_name": "ListPlace",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMcpListPlaceTool"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantMcpListPlaceTool"
+        ]
+      }
+    },
+    "list_plugin_actions": {
+      "internal_name": "ListPluginActions",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantActivatePluginTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantActivatePluginTool"
+        ],
+        "external": [
+          "FFlagAssistantActivatePluginTool"
+        ]
+      }
+    },
+    "list_plugin_guis": {
+      "internal_name": "ListPluginGuis",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantListPluginGuisTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantListPluginGuisTool"
+        ],
+        "external": [
+          "FFlagAssistantListPluginGuisTool"
+        ]
+      }
+    },
+    "list_roblox_studios": {
+      "internal_name": "ListRobloxStudios",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMcpListStudiosTool"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantMcpListStudiosTool"
+        ]
+      }
+    },
+    "list_roblox_skills": {
+      "internal_name": "ListSkills",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMcpListSkillsTool"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantMcpListSkillsTool"
+        ]
+      }
+    },
+    "look": {
+      "internal_name": "PlaytestLook",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagPlaytestVision"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "multi_edit": {
+      "internal_name": "MultiEdit",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "multi_player_agents_communication": {
+      "internal_name": "MultiPlayerAgentsCommunication",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMultiPlayerAgents"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "open_cloud_invoke": {
+      "internal_name": "OpenCloudInvoke",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantOpenCloudInvokeTool",
+        "EngineFeatureAssistantExecuteLuauArguments"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantOpenCloudInvokeTool",
+          "EngineFeatureAssistantExecuteLuauArguments"
+        ]
+      }
+    },
+    "open_plugin": {
+      "internal_name": "OpenPlugin",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantActivatePluginTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagDebugLogAssistantUI",
+          "FFlagAssistantActivatePluginTool"
+        ],
+        "external": [
+          "FFlagAssistantActivatePluginTool"
+        ]
+      }
+    },
+    "save_place": {
+      "internal_name": "SavePlace",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantSavePlaceTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantSavePlaceTool"
+        ],
+        "external": [
+          "FFlagAssistantSavePlaceTool"
+        ]
+      }
+    },
+    "screen_capture": {
+      "internal_name": "ScreenCapture",
+      "listed_in": "ExperimentalTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "never",
+        "external": "always"
+      }
+    },
+    "script_grep": {
+      "internal_name": "GrepSearch",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "script_read": {
+      "internal_name": "ReadFile",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "script_search": {
+      "internal_name": "FileSearch",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "search_asset": {
+      "internal_name": "AssetSearch",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "search_game_tree": {
+      "internal_name": "GameTree",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "segment_mesh": {
+      "internal_name": "SegmentMesh",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantSegmentMeshTool"
+      ],
+      "relay": {
+        "internal": [
+          "FFlagAssistantSegmentMeshTool"
+        ],
+        "external": [
+          "FFlagAssistantSegmentMeshTool"
+        ]
+      }
+    },
+    "get_roblox_skill": {
+      "internal_name": "Skill",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "start_multi_player_agents": {
+      "internal_name": "StartMultiPlayerAgents",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMultiPlayerAgents"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "start_stop_play": {
+      "internal_name": "StartStopPlay",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "stop_multi_player_agents": {
+      "internal_name": "StopMultiPlayerAgents",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMultiPlayerAgents"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "store_image": {
+      "internal_name": "StoreImage",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "subagent": {
+      "internal_name": "Subagent",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "submit_feedback": {
+      "internal_name": "SubmitFeedback",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMcpSubmitFeedbackTool"
+      ],
+      "relay": {
+        "internal": "never",
+        "external": [
+          "FFlagAssistantMcpSubmitFeedbackTool"
+        ]
+      }
+    },
+    "update_plan": {
+      "internal_name": "UpdatePlan",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "never"
+      }
+    },
+    "upload_image": {
+      "internal_name": "UploadImage",
+      "listed_in": "ExperimentalTools",
+      "registry_gated_by": [
+        "FFlagEnableAssistantImageUpload"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "user_keyboard_input": {
+      "internal_name": "UserKeyboardInput",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "user_mouse_input": {
+      "internal_name": "UserMouseInput",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "video_capture": {
+      "internal_name": "VideoCapture",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantVideoCaptureTool"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "wait_for_multi_player_agents_communication": {
+      "internal_name": "WaitForMultiPlayerAgentsCommunication",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [
+        "FFlagAssistantMultiPlayerAgents"
+      ],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    },
+    "wait_job_finished": {
+      "internal_name": "JobWait",
+      "listed_in": "DefaultTools",
+      "registry_gated_by": [],
+      "relay": {
+        "internal": "always",
+        "external": "always"
+      }
+    }
+  }
+}

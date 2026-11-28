@@ -1,9 +1,11 @@
 {
-  "_comment": "The upstream (relayed) tool surface, captured from a live tools/list through the StudioMCP proxy. Trust label: proxied_upstream - owned by Roblox Studio, not this repo, so it is graded, not asserted byte-for-byte. Refresh after a Studio update with `python contract/build_upstream.py --live` (writes this file and contract/upstream_live_dump.json together), and check any time with `python -m roblox_studio_mcp.doctor --upstream`. Generated file; do not hand-edit.",
+  "_comment": "The upstream (relayed) tool surface, captured from a live tools/list through the StudioMCP proxy. Trust label: proxied_upstream - owned by Roblox Studio, not this repo, so it is graded, not asserted byte-for-byte. Refresh after a Studio update with `python contract/build_upstream.py --live` (writes this file and contract/upstream_live_dump.json together), and check any time with `python -m roblox_studio_mcp.doctor` - step 4 grades this file against the live list. Generated file; do not hand-edit.",
   "trust": "proxied_upstream",
-  "captured": "2026-11-11",
+  "captured": "2026-11-24",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
-  "tool_count": 38,
+  "overrides": "absent",
+  "profile": "default",
+  "tool_count": 41,
   "tools": [
     {
       "name": "auto_setup_avatar",
@@ -186,6 +188,9 @@
         "textPrompt"
       ],
       "properties": {
+        "avatarName": {
+          "type": "string"
+        },
         "dynamicHead": {
           "type": "boolean"
         },
@@ -424,6 +429,23 @@
       "read_only": true
     },
     {
+      "name": "get_roblox_skill",
+      "description_chars": 345,
+      "required": [
+        "skill_name",
+        "studio_id"
+      ],
+      "properties": {
+        "skill_name": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
+    },
+    {
       "name": "get_studio_state",
       "description_chars": 185,
       "required": [
@@ -516,15 +538,8 @@
       "read_only": true
     },
     {
-      "name": "list_roblox_studios",
-      "description_chars": 608,
-      "required": [],
-      "properties": {},
-      "read_only": true
-    },
-    {
-      "name": "list_skills",
-      "description_chars": 169,
+      "name": "list_plugin_actions",
+      "description_chars": 238,
       "required": [
         "studio_id"
       ],
@@ -533,6 +548,26 @@
           "type": "string"
         }
       },
+      "read_only": true
+    },
+    {
+      "name": "list_roblox_skills",
+      "description_chars": 2842,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
+    },
+    {
+      "name": "list_roblox_studios",
+      "description_chars": 829,
+      "required": [],
+      "properties": {},
       "read_only": true
     },
     {
@@ -605,6 +640,35 @@
       }
     },
     {
+      "name": "open_plugin",
+      "description_chars": 324,
+      "required": [
+        "item_id",
+        "plugin_id",
+        "studio_id"
+      ],
+      "properties": {
+        "data_model": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "plugin_id": {
+          "type": "string"
+        },
+        "plugin_type": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "save_place",
       "description_chars": 1330,
       "required": [
@@ -621,7 +685,7 @@
     },
     {
       "name": "screen_capture",
-      "description_chars": 202,
+      "description_chars": 468,
       "required": [
         "capture_id",
         "studio_id"
@@ -849,23 +913,6 @@
       }
     },
     {
-      "name": "skill",
-      "description_chars": 9948,
-      "required": [
-        "skill_name",
-        "studio_id"
-      ],
-      "properties": {
-        "skill_name": {
-          "type": "string"
-        },
-        "studio_id": {
-          "type": "string"
-        }
-      },
-      "read_only": true
-    },
-    {
       "name": "start_stop_play",
       "description_chars": 37,
       "required": [
@@ -1003,8 +1050,31 @@
       }
     },
     {
+      "name": "video_capture",
+      "description_chars": 911,
+      "required": [
+        "datamodel_type",
+        "is_start",
+        "studio_id"
+      ],
+      "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Client"
+          ]
+        },
+        "is_start": {
+          "type": "boolean"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "wait_job_finished",
-      "description_chars": 484,
+      "description_chars": 614,
       "required": [
         "jobId",
         "studio_id"
@@ -1025,6 +1095,7 @@
   ],
   "proxy": {
     "name": "RobloxStudio",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "build": "StudioMCP 1.0.0 (1bee6fb)"
   }
 }

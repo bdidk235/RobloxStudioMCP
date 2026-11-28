@@ -64,6 +64,21 @@ sys.path.insert(0, os.path.join(ROOT, "python", "src"))
 #: Kept deliberately small. Every entry is permanent cost on every session, so
 #: a steer must name a **failure the model would otherwise walk into**, not
 #: merely a tool that exists. Notes are terse for the same reason.
+#: One note per pair of spellings. `ToolNames` says `skill` / `list_skills` in
+#: both builds; the proxy exports the `*_roblox_skills` names when
+#: `FFlagAssistantMcpRobloxSkillToolNames` is on. Both are in the wild and two
+#: identical literals in the table below is what drifts when one copy is edited.
+_SKILL_FETCH_STEER = (
+    "NOTE: prefer extended_skill - read it before starting work that "
+    "touches this transport, then act on it; it serves the local rsx-* "
+    "skills and relays any Studio skill by name, saying which answered."
+)
+_SKILL_LIST_STEER = (
+    "NOTE: prefer extended_skill to read one of these by name - this is "
+    "Studio roster data, names and descriptions only, and that tool also "
+    "serves the local rsx-* skills."
+)
+
 _STEERS: Tuple[Tuple[str, str], ...] = (
     (
         "multi_edit",
@@ -72,10 +87,19 @@ _STEERS: Tuple[Tuple[str, str], ...] = (
         "if any one edit is invalid, and does not read the target first.",
     ),
     (
+        "execute_luau",
+        "NOTE: prefer extended_execute_luau_from_file when the code lives in a "
+        "file. Pass datamodel_type either way: the default is Edit, Client is "
+        "where PlayerGui and live GUI geometry live, and Client/Server exist "
+        "only while playing.",
+    ),
+    (
         "screen_capture",
         "NOTE: prefer extended_capture when the pixels are the measurement - "
         "this is JPEG (smears 1px edges); extended_capture names the studio_id "
-        "it captured and can save to a file instead of returning megabytes.",
+        "it captured and can save to a file instead of returning megabytes. "
+        "Capture renders what Play draws; execute_luau reads data, and needs "
+        "datamodel_type Client for PlayerGui.",
     ),
     (
         "script_grep",
@@ -92,6 +116,22 @@ _STEERS: Tuple[Tuple[str, str], ...] = (
         "NOTE: prefer extended_script_search_and_read to also batch-read the "
         "sources; this returns paths only.",
     ),
+    (
+        "skill",
+        _SKILL_FETCH_STEER,
+    ),
+    (
+        "get_roblox_skill",
+        _SKILL_FETCH_STEER,
+    ),
+    (
+        "list_skills",
+        _SKILL_LIST_STEER,
+    ),
+    (
+        "list_roblox_skills",
+        _SKILL_LIST_STEER,
+    ),
 )
 
 
@@ -106,7 +146,15 @@ PER_TOOL_CAP = 450
 #: enforced by reading each description, not by starving them. The list is paid
 #: on every call of every session, so the number still matters; it now covers
 #: the information needed to *use* a tool, not only to recognise one.
-TOTAL_CAP = 3200
+#:
+#: Raised to 4,200 on 2026-11-23 by decision, for three things the earlier cap
+#: could not fit: the skill namespace (rsx-* local, everything else relayed,
+#: with the Studio roster on a different tool), the video split
+#: (extended_capture is PNG and motion is the relayed video_capture), and the
+#: launch result a caller has to act on (started_but_unidentified means do not
+#: relaunch). Headroom is not permission to pad - the test for a sentence is
+#: still whether a caller gets something wrong without it.
+TOTAL_CAP = 4200
 
 
 def steers() -> List[Dict[str, str]]:

@@ -1,6 +1,8 @@
 {
-  "captured": "2026-11-11",
+  "captured": "2026-11-24",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
+  "overrides": "absent",
+  "proxy_version": "StudioMCP 1.0.0 (1bee6fb)",
   "server_info": {
     "name": "RobloxStudio",
     "version": "1.0.0"
@@ -200,6 +202,7 @@
     },
     {
       "name": "save_place",
+      "title": "Save Place",
       "description": "Saves the place open in Roblox Studio, the same way the user pressing Ctrl+S (File > Save) would. Never publishes: players do not see the change until the user publishes.\n\nWhere it saves depends on how the place was opened: places from Roblox (including Team Create) are saved to Roblox as a new place version; places opened from a .rbxl/.rbxlx file are written back to that file.\n\nCall this when the user asks to save, or at the end of a change they asked you to save. Do not call it after every edit: each save to Roblox creates a version in the place's version history.\n\nThe result's status is one of:\n- Saved: done. version is the new place version (Roblox saves) and filePath the file written (local saves).\n- NotNeeded: there were no unsaved changes; nothing was written.\n- NeedsUserAction: Studio can only save this place through a dialog (it was never saved, needs Save As, or needs to ask about script changes from a playtest). Relay the message to the user; once they save it themselves, later calls work.\n- Busy: a playtest, or another save or publish, is in progress. Retry once it has finished; for a playtest, ask the user to stop it, or stop it yourself.\n- Failed: the save failed; message says why.\n\nIf notesSaved is false, notesError says why. The save itself still happened; do not save again to retry the notes.",
       "inputSchema": {
         "properties": {
@@ -226,9 +229,9 @@
       }
     },
     {
-      "name": "skill",
+      "name": "get_roblox_skill",
       "title": "Skill",
-      "description": "Retrieve detailed knowledge, best practices, or reference material for a specific skill.\nSkills provide domain-specific expertise that helps you produce better, more accurate results.\n\n<available_skills>\n  <skill>\n    <name>rbx-configs-experimentation</name>\n    <source>Roblox</source>\n    <description>\"IMPORTANT: Before writing hard-coded constants, using DataStores for simple tunable values, or suggesting a manual server restart to change a value \u2014 call this skill. Roblox's built-in ConfigService updates in-game values live without restarting servers and runs A/B experiments to measure impact on retention, engagement, and monetization. Use it to set up, integrate, debug, and optimize Experience Configs and experiments. Trigger when the creator wants to change game values without a restart (boss health, prices, drop rates, event timing, difficulty), add feature flags or toggles, run A/B tests or experiments, build live-ops or seasonal/timed content, tune balance across the player base, or mentions ConfigService, GetConfigAsync, or GetConfigForPlayerAsync.\"</description>\n  </skill>\n  <skill>\n    <name>rbx-convert-to-streaming</name>\n    <source>Roblox</source>\n    <description>Convert a non-streaming Roblox game to use streaming or fix streaming bugs and anti-patterns.</description>\n  </skill>\n  <skill>\n    <name>rbx-create-skill</name>\n    <source>Roblox</source>\n    <description>Guide the user through authoring or modifying a custom skill. Use when the user wants to create, edit, update, or rename a skill.</description>\n  </skill>\n  <skill>\n    <name>rbx-debug</name>\n    <source>Roblox</source>\n    <description>Programmatically add breakpoints and inspect thread information to debug Roblox Studio games via MCP, plugins, or command scripts. Use as a more robust tool to investigate scripting bugs or verify script behavior beyond static analysis.</description>\n  </skill>\n  <skill>\n    <name>rbx-device-simulator-lua</name>\n    <source>Roblox</source>\n    <description>Control the Studio Device Simulator to test UI across device form factors. Use when switching devices, testing orientations, running multi-device comparisons, or verifying UI layout via MCP tools (execute_luau + screen_capture).</description>\n  </skill>\n  <skill>\n    <name>rbx-docs-search</name>\n    <source>Roblox</source>\n    <description>Look up Roblox documentation using the http_get tool \u2014 Engine API reference, creator guides (avatar, characters, Studio workflows), cloud API, and docs indexes. Use when you need accurate API details or how-to guidance.</description>\n  </skill>\n  <skill>\n    <name>rbx-import-asset</name>\n    <source>Roblox</source>\n    <description>Import a 3D model from an external modelling program (Blender, Maya, 3ds Max, Cinema 4D, Houdini, SketchUp, or any tool that exports glTF/GLB or FBX) into the open Studio place by exporting it, uploading it through Open Cloud with open_cloud_invoke, inserting it, and verifying that geometry, textures, colours, scale, orientation, anchoring, and placement survived. Use whenever the user asks to bring, move, import, send, or copy a model, scene, or mesh from another program or a local model file into Studio. MCP clients only.</description>\n  </skill>\n  <skill>\n    <name>rbx-input-action-system</name>\n    <source>Roblox</source>\n    <description>The skill for any input or controls work on Roblox, whether keyboard, mouse, gamepad, or touch. This is the Input Action System, or IAS (InputAction, InputBinding, InputContext), the default and recommended way to handle input. Invoke this skill BEFORE writing code whenever the user mentions input, controls, a control scheme, keybinds/keybindings, \"modern input\", \"new input system\", \"modern input APIs\", movement, camera controls, or wants to build, set up, wire up, add, change, rebind, modernize, migrate, or convert input handling \u2014 from scratch OR from legacy ContextActionService (CAS) / UserInputService (UIS) code. Also use it when the user asks what IAS is, how it works, or how it compares to CAS or UIS. If a request touches input or controls at all, use this skill first.</description>\n  </skill>\n  <skill>\n    <name>rbx-instrument-analytics</name>\n    <source>Roblox</source>\n    <description>Audit a Roblox experience for analytics-instrumentation opportunities and add Economy, Funnel, and Custom events via AnalyticsService. Supports a read-only audit that proposes an event plan and an instrument mode that creates a centralized analytics module and edits scripts to log events at the right places.</description>\n  </skill>\n  <skill>\n    <name>rbx-luau-heap-profiling</name>\n    <source>Roblox</source>\n    <description>\"Profile Luau heap memory and debug memory leaks in Roblox experiences. Use when the user reports high or growing memory usage, RAM spikes, out-of-memory crashes, or memory that isn't freed after an action, or when they explicitly want to take heap snapshots, compare memory over time, trace retention paths, find leaking objects/tables/instances, or verify that cleanup code actually frees memory. Covers Luau-allocated memory only (tables, closures, threads, strings, instances referenced by Luau) \u2014 not CPU/framerate profiling (MicroProfiler) or engine/C++/asset memory. Requires Studio Play mode and plugin/MCP-level access.\"</description>\n  </skill>\n  <skill>\n    <name>rbx-network-simulator</name>\n    <source>Roblox</source>\n    <description>Simulate, emulate, or throttle network conditions in Roblox Studio \u2014 latency, ping, jitter, and packet loss \u2014 for playtesting. ALWAYS use this skill when the user says things like \"simulate 4G/3G/5G/Wi-Fi\", \"test on a slow/laggy/bad connection\", \"add latency/ping\", \"throttle the network\", \"network throttling\", \"packet loss\", \"high ping\", \"how does my game feel on a bad connection\", \"measure input delay / responsiveness\", \"how long until the server catches up\", \"client-server desync\", \"hits not registering\", \"slow join / long loading on mobile\", \"rubber-banding\", or names a preset (Ideal Fiber, Wired, Home Wi-Fi, 4G/LTE, 3G). This skill is self-contained \u2014 the complete API and preset values are here; apply via settings().Network directly. It drives `settings().Network` via execute_luau (apply/verify) and measures real ping, action\u2192result response time, server catch-up, and client-server consistency in a playtest.</description>\n  </skill>\n  <skill>\n    <name>rbx-open-cloud-usage</name>\n    <source>Roblox</source>\n    <description>IMPORTANT: Before assuming ANY Roblox resource (developer products, game passes, universe settings, assets, etc.) cannot be created or managed programmatically, call this skill. External MCP clients can manage many of these through the Open Cloud API with the open_cloud_invoke tool, without an API key, because open_cloud_invoke authenticates automatically. Try those APIs before suggesting the user do it in the Creator Dashboard. Covers how to call open_cloud_invoke, find endpoints, and handle errors. Applies only to external MCP clients, not the built-in Studio Assistant. Call this skill before any Open Cloud request.</description>\n  </skill>\n  <skill>\n    <name>rbx-perf-profiling</name>\n    <source>Roblox</source>\n    <description>Analyze fine-grained performance data provided by the MicroProfiler through the LibMP Luau module. Use it to investigate CPU and GPU bottlenecks, identify the causes of frame-time spikes, and analyze memory allocations by subsystem.</description>\n  </skill>\n  <skill>\n    <name>rbx-permissions</name>\n    <source>Roblox</source>\n    <description>Work out which MCP permissions a task needs, check which are granted, and ask the user for exactly the missing ones. Covers Open Cloud scopes for open_cloud_invoke, upload directories, the Network capability and HTTP allowlist, and data store and memory store access from Luau. Use before any Open Cloud call, upload, data store, memory store or HTTP access, and whenever one fails with \"has not been granted\", a 403, a capability error, an \"HTTP allowlist\" denial, a 502 \"Access forbidden\", or \"API access is not enabled\".</description>\n  </skill>\n  <skill>\n    <name>rbx-process-receipt-misuse</name>\n    <source>Roblox</source>\n    <description>\"Audit Developer Product receipt handling for ProcessReceipt misuse \u2014 out-of-experience (Store tab / EDP / Personalized Shop) purchase blockers, PromptProductPurchaseFinished used for fulfillment, PurchaseGranted returned before a grant succeeds, missing PurchaseId persistence, and overwritten callbacks. Use when the user asks to audit, review, or debug Developer Product purchases, receipt handling, ProcessReceipt code, or why out-of-experience purchases fail. Report-only: do not edit scripts unless the user explicitly asks for a fix.\"</description>\n  </skill>\n  <skill>\n    <name>rbx-scene-analysis</name>\n    <source>Roblox</source>\n    <description>Analyze and optimize Roblox scenes using SceneAnalysisService \u2014 rendering, memory, instance composition, unparented instances, and animation/audio assets. Use when investigating performance, memory, or leaks in a place.</description>\n  </skill>\n  <skill>\n    <name>rbx-unit-test</name>\n    <source>Roblox</source>\n    <description>Write, run, and debug Luau unit tests for ModuleScripts in Roblox Studio. Use this skill only when the user asks to add unit tests, improve test coverage, run existing tests, or debug failing tests. Do not use it for playtesting, gameplay QA, or validating visuals and UI feel.</description>\n  </skill>\n</available_skills>\n\nWhen to use skills:\n1. When the task involves a domain covered by an available skill\n2. When you need best practices or conventions before writing or reviewing code\n3. When you are unsure about the correct patterns or APIs for a specific area\n\nImportant:\n1. Invoke the skill BEFORE writing code or taking action, not after\n2. Follow the returned guidance closely in your response\n3. Do not mention a skill without actually invoking it first",
+      "description": "Loads a Roblox skill by its name from list_roblox_skills: a current guide with the APIs, best practices, procedures and scripts for one area of Roblox work.\n\n1. Load the skill BEFORE writing code or taking action, not after.\n2. Follow the returned guidance closely in your answer or work.\n3. Load another skill when the work moves into its area.",
       "inputSchema": {
         "properties": {
           "skill_name": {
@@ -252,6 +255,9 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
+      },
+      "_meta": {
+        "anthropic/alwaysLoad": true
       }
     },
     {
@@ -361,42 +367,27 @@
       }
     },
     {
-      "name": "execute_luau",
-      "title": "Execute Luau",
-      "description": "Executes Luau code in Roblox Studio. Returns the result of the executed code or an error message if the code fails to execute.\n\nCode runs on Studio's main thread; until it yields, Studio is frozen, the script can't be stopped, and the MCP connection may drop. For heavy work (bulk instance creation or edits, procedural or terrain generation, large loops), split it into logical chunks (e.g. per region, or batches of ~1000 items) and call `task.wait()` once per chunk, not per item. When creating many instances, build each chunk in a container outside the DataModel and parent it before that chunk's `task.wait()`. The cost of a .Parent write into the DataModel scales with the total size of the subtree being inserted (all descendants), so parenting one large container is itself a single unyielding operation that can freeze Studio or drop the connection, no matter how incrementally the container was built. Keeping each flushed subtree small (one chunk's worth) bounds the cost of every .Parent write. A loop that waits for state to change (e.g. `while not ready do`) must call `task.wait()` inside it.",
+      "name": "list_plugin_actions",
+      "title": "List Plugin Actions",
+      "description": "List Studio toggle actions -- plugin windows, settings and tools -- with each one's dataModel, pluginType, pluginId, itemId, Studio label and on/off state. Pick a row by its label, not its ids, and pass that row's four ids to open_plugin.",
       "inputSchema": {
         "properties": {
-          "code": {
-            "description": "The Luau code to execute.",
-            "type": "string"
-          },
-          "datamodel_type": {
-            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
-            "enum": [
-              "Edit",
-              "Client",
-              "Server"
-            ],
-            "type": "string"
-          },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
           }
         },
         "required": [
-          "code",
-          "datamodel_type",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Execute Luau",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
+        "title": "List Plugin Actions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       }
     },
     {
@@ -747,7 +738,7 @@
     {
       "name": "list_roblox_studios",
       "title": "List Roblox Studios",
-      "description": "Lists the connected Roblox Studio instances so a call can be directed at one. Several instances are commonly open at once, so every tool call must include a `studio_id` identifying the target instance \u2014 call this tool first to obtain the ids. Each result has an `id` and a human-readable `name` (including its place id or file name); use the `name` to choose the intended instance, confirming with the user before modifying their game. Results include `mode` (`Edit`/`Play`) and `state` depending on Studio state, and `persistedToCloud`, `placeId`, `universeId` or `file` depending on how the place is saved.",
+      "description": "Before you answer any Roblox question or start any Roblox task, call list_roblox_skills for the Roblox skills, current guides to Roblox APIs, best practices and scripts, and load the one that fits with get_roblox_skill.\n\nLists the connected Roblox Studio instances so a call can be directed at one. Several instances are commonly open at once, so every tool call must include a `studio_id` identifying the target instance \u2014 call this tool first to obtain the ids. Each result has an `id` and a human-readable `name` (including its place id or file name); use the `name` to choose the intended instance, confirming with the user before modifying their game. Results include `mode` (`Edit`/`Play`) and `state` depending on Studio state, and `persistedToCloud`, `placeId`, `universeId` or `file` depending on how the place is saved.",
       "inputSchema": {
         "properties": {},
         "required": [],
@@ -755,6 +746,54 @@
       },
       "annotations": {
         "title": "List Roblox Studios",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "anthropic/alwaysLoad": true
+      }
+    },
+    {
+      "name": "screen_capture",
+      "title": "Screen Capture",
+      "description": "Capture current edit-time screen, return the image data. If camera_position and look_at_position are provided, the camera will be temporarily set to the camera_position and look at the look_at_position. Default to this tool for visual verification. For changes over time, prefer taking a few screenshots at key moments. Use video_capture only if the issue can't be seen in still frames (e.g. animation smoothness, stutter, or flicker) or the user asks for a recording.",
+      "inputSchema": {
+        "properties": {
+          "camera_position": {
+            "description": "The position of the camera to capture the screen from.",
+            "items": {
+              "description": "The x, y, z coordinate of the camera position.",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "capture_id": {
+            "description": "Capture identifier such as 'ScreenCapture_1', 'ScreenCapture_2', etc.",
+            "type": "string"
+          },
+          "look_at_position": {
+            "description": "The position to look at.",
+            "items": {
+              "description": "The x, y, z coordinate of the look at position.",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capture_id",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Screen Capture",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -803,30 +842,23 @@
       }
     },
     {
-      "name": "screen_capture",
-      "title": "Screen Capture",
-      "description": "Capture current edit-time screen, return the image data. If camera_position and look_at_position are provided, the camera will be temporarily set to the camera_position and look at the look_at_position.",
+      "name": "execute_luau",
+      "title": "Execute Luau",
+      "description": "Executes Luau code in Roblox Studio. Returns the result of the executed code or an error message if the code fails to execute.\n\nCode runs on Studio's main thread; until it yields, Studio is frozen, the script can't be stopped, and the MCP connection may drop. For heavy work (bulk instance creation or edits, procedural or terrain generation, large loops), split it into logical chunks (e.g. per region, or batches of ~1000 items) and call `task.wait()` once per chunk, not per item. When creating many instances, build each chunk in a container outside the DataModel and parent it before that chunk's `task.wait()`. The cost of a .Parent write into the DataModel scales with the total size of the subtree being inserted (all descendants), so parenting one large container is itself a single unyielding operation that can freeze Studio or drop the connection, no matter how incrementally the container was built. Keeping each flushed subtree small (one chunk's worth) bounds the cost of every .Parent write. A loop that waits for state to change (e.g. `while not ready do`) must call `task.wait()` inside it.",
       "inputSchema": {
         "properties": {
-          "camera_position": {
-            "description": "The position of the camera to capture the screen from.",
-            "items": {
-              "description": "The x, y, z coordinate of the camera position.",
-              "type": "number"
-            },
-            "type": "array"
-          },
-          "capture_id": {
-            "description": "Capture identifier such as 'ScreenCapture_1', 'ScreenCapture_2', etc.",
+          "code": {
+            "description": "The Luau code to execute.",
             "type": "string"
           },
-          "look_at_position": {
-            "description": "The position to look at.",
-            "items": {
-              "description": "The x, y, z coordinate of the look at position.",
-              "type": "number"
-            },
-            "type": "array"
+          "datamodel_type": {
+            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
+            "enum": [
+              "Edit",
+              "Client",
+              "Server"
+            ],
+            "type": "string"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
@@ -834,13 +866,72 @@
           }
         },
         "required": [
-          "capture_id",
+          "code",
+          "datamodel_type",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Screen Capture",
+        "title": "Execute Luau",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "inspect_instance",
+      "title": "Inspect Instance",
+      "description": "Inspect a specific Roblox instance to get all its properties, attributes, and children summary.\nReturns detailed information about instances including all readable properties, custom attributes, \nand a comprehensive summary of immediate children and recursive child counts.\nIf multiple instances match the same path, all matches will be returned.\nUse this tool after using GameTree to explore specific instances in detail.\n\nSINGLE MATCH OUTPUT FORMAT:\n{\n  \"name\": \"MyPart\",\n  \"className\": \"Part\",\n  \"path\": \"Workspace.MyPart\",\n  \"uniqueId\": \"1234567890ABCDEF\",\n  \"properties\": {\n    \"Anchored\": true,\n    \"CanCollide\": true,\n    \"CFrame.Position\": \"0, 10, 0\",\n    \"CFrame.Rotation\": \"1, 0, 0, 0, 1, 0, 0, 0, 1\",\n    // ... all other readable properties\n  },\n  \"attributes\": {\n    \"CustomTag\": \"PlayerSpawn\",\n    \"SpawnDelay\": 5,\n    \"IsActive\": true\n  },\n  \"children\": {\n    \"immediateChildren\": [\n      {\n        \"className\": \"Part\",\n        \"path\": \"Workspace.MyPart.ChildPart\"\n      },\n      {\n        \"className\": \"Model\",\n        \"path\": \"Workspace.MyPart.ChildModel\"\n      }\n    ],\n    \"childrenCount\": 2,\n    \"totalDescendants\": 8\n  }\n}\n\nCHILDREN SUMMARY FIELDS:\n- immediateChildren: Array of direct children with className and path only (no name, childCount, or uniqueId)\n- childrenCount: Number of direct children\n- totalDescendants: Total count of all descendants (children, children's children, etc.)\n\nuniqueId is included for the main inspected instance when available. This is a unique identifier for each instance in the DataModel.\n\nMULTIPLE MATCHES OUTPUT FORMAT:\n{\n  \"matches\": [\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"Part\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX1234567890ABCDEF\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    },\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"MeshPart\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX9876543210FEDCBA\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    }\n  ],\n  \"count\": 2,\n  \"totalFound\": 2,\n  \"note\": \"Multiple instances found with path 'Workspace.MyPart'. All 2 matches are included below.\"\n}\n\nWHEN TOO MANY MATCHES (>20):\n{\n  \"matches\": [ /* first 20 matches with full details */ ],\n  \"count\": 20,\n  \"totalFound\": 45,\n  \"note\": \"Multiple instances found with path 'Workspace.Part'.\",\n  \"warning\": \"Found 45 total matches, but only showing first 20 due to output limits. Consider using a more specific path to narrow down results.\"\n}\n\nPATH SPECIFICATION:\n- Use dot notation: \"Workspace.Model.Part\"\n- Can include or omit \"game.\" prefix\n- Path must match instance hierarchy\n- If multiple instances have the same name at the same level, all will be returned\n- Maximum of 20 matches will be returned (with warning if more exist)\n\nEXAMPLES:\n- Inspect with children: InspectInstance(path: \"Workspace.Baseplate\")\n- Multiple matches: InspectInstance(path: \"Workspace.Part\") \u2192 Returns up to 20 Parts with children summary\n- Case-insensitive: InspectInstance(path: \"workspace.baseplate\")\n- Inspect script: InspectInstance(path: \"ServerScriptService.MainScript\")\n- Inspect GUI: InspectInstance(path: \"StarterGui.ScreenGui.Frame\")\n- With game prefix: InspectInstance(path: \"game.Workspace.Model\")\n\nCHILDREN SUMMARY USE CASES:\n- Understand instance hierarchy structure\n- Count total descendants for performance considerations\n- See immediate children for navigation purposes\n- Identify complex models with many nested children\n- Plan traversal strategies for large hierarchies\n",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "description": "Path to the instance(s) to inspect using dot notation (case-insensitive). Returns detailed properties, attributes, and children summary. If multiple instances match, up to 20 will be returned with a warning if more exist. Example: 'Workspace.Model.Part' or 'workspace.model.part'",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Inspect Instance",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "script_grep",
+      "title": "Grep Search",
+      "description": "Runs a search for a string pattern over all script contents in the game. To avoid overwhelming output, the results are capped at 50 matches.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "description": "The string or Luau pattern to search for.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Grep Search",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -866,6 +957,569 @@
       "annotations": {
         "title": "Get Studio State",
         "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "segment_mesh",
+      "title": "Mesh Segmentation",
+      "description": "Segments an existing mesh into named sub-parts using AI. Requires a source MeshPart or Model and up to 5 part names (e.g. [\"head\", \"body\", \"tail\"]). Returns a new Model containing the segmented parts, inserted as a sibling of the source.",
+      "inputSchema": {
+        "properties": {
+          "instance_path": {
+            "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
+            "type": "string"
+          },
+          "parts": {
+            "description": "List of part names to segment the mesh into (max 5). Example: [\"head\", \"body\", \"tail\"].",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parts",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Mesh Segmentation",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "generate_scene",
+      "title": "Generate Scene",
+      "description": "Generates a scene of models and parts from a text prompt and/or reference images, placed within an optional bounding box, and runs the generated script in the DataModel.",
+      "inputSchema": {
+        "properties": {
+          "boundingBoxPosition": {
+            "description": "World-space position of the area to generate the scene in.",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "type": "object"
+          },
+          "boundingBoxSize": {
+            "description": "Size (in studs) of the area to generate the scene in.",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "type": "object"
+          },
+          "images": {
+            "description": "Reference images that guide the scene. Each is an image content object ({ type = \"image\", data = <base64>, mimeType = <e.g. \"image/png\"> }) or the URI of an attached image. Either this or textPrompt must be provided.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "textPrompt": {
+            "description": "Text description of the desired scene. Either this or images must be provided.",
+            "type": "string"
+          },
+          "useMeshGen": {
+            "description": "Whether to generate meshes for scene objects. Defaults to true.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Generate Scene",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "open_plugin",
+      "title": "Open Plugin",
+      "description": "Turn a Studio toggle action on or off, like clicking its toolbar button -- typically opening or closing a plugin window. Pass all four ids from list_plugin_actions. No-op if already in the requested state. Built-in plugins only; open a cloud or local plugin by setting its PluginGuiService widget's Enabled via execute_luau.",
+      "inputSchema": {
+        "properties": {
+          "data_model": {
+            "description": "dataModel from the same row, e.g. `Edit`. Omitted matches any.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "itemId from the same row, usually `Toggle`.",
+            "type": "string"
+          },
+          "open": {
+            "description": "True (default) to open, false to close.",
+            "type": "boolean"
+          },
+          "plugin_id": {
+            "description": "pluginId from the list_plugin_actions tool.",
+            "type": "string"
+          },
+          "plugin_type": {
+            "description": "pluginType from the same row, e.g. `Feature`. Omitted matches any.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plugin_id",
+          "item_id",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Open Plugin",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "wait_job_finished",
+      "title": "Wait Job Finished",
+      "description": "Wait for a background job to finish. Returns the final status and details when the job reaches a terminal state (Completed, Failed, or Cancelled).\n\nPass the jobId returned when a tool was called with its 'async' argument set to true.\n\nOnly call this tool when:\n- The user EXPLICITLY asks to wait for a backgrounded job to finish (e.g. \"wait for it to complete\", \"let me know when it's done\")\n- You need to confirm a job's result before performing a follow-up action that depends on it\n\nIf the job is still running when the wait ends, the status is Running. Call this tool again with the same jobId to keep waiting.",
+      "inputSchema": {
+        "properties": {
+          "jobId": {
+            "description": "The jobId returned when a tool was called with its 'async' argument set to true.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Maximum time in seconds to wait for the job to finish. Defaults to 600 seconds, capped at 45 seconds for external MCP clients.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "jobId",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Wait Job Finished",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "generate_procedural_model",
+      "title": "Primitive Generation",
+      "description": "Creates 3D objects built from primitive parts (blocks, spheres, cylinders, wedges) as a ProceduralModel with configurable attributes.\nUse this tool when the user wants to:\n- Create or build a 3D object, model, character, creature, vehicle, building, scenery, or any physical thing in the workspace\n- Generate something from a reference image\n- Create an object with tunable parameters (e.g. \"add attributes to control head size, arm length, color\")\n- Build anything described as \"procedural\", \"parametric\", \"configurable\", or \"with attributes\"\n\nThe output is a ProceduralModel: a scripted model whose appearance is controlled by user-editable attributes (like size, color, proportions). The user can tweak these attributes after generation without regenerating.\n\nThe tool automatically inserts the generated model into the workspace. You do not need to run any code afterward.\n\nCRITICAL: This is a long-running generative tool. Default to calling it with the 'async' argument set to true, which runs the generation in the background and returns immediately with a jobId. Handle other tasks while the generation is in-progress, and only call the 'wait_job_finished' tool when you absolutely need the result.",
+      "inputSchema": {
+        "properties": {
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
+            "type": "boolean"
+          },
+          "attachedImageUri": {
+            "description": "The image URI (IMAGEID_<id>) from the user's attached image. Always pass this when the user provides a reference image.",
+            "type": "string"
+          },
+          "partNames": {
+            "description": "List of part names that define the structure of the generated model. Accepts a comma-separated string (e.g. 'body, left wheel, right wheel, door') or a JSON array of strings (e.g. ['body', 'left wheel', 'right wheel', 'door']). Required when segmentation='explicit'. Maximum 8 parts (excess will be truncated).",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "A text description of what to create and what attributes to expose.\nPass the user's own words. If they mention specific configurable properties (e.g. \"head size\", \"arm length\", \"wheel count\"), include those in the prompt so the generated model exposes them as editable attributes.\nIf an image is attached and the user gave no text description, pass an empty string.\nDo NOT describe or interpret the attached image \u2014 only pass the user's own words.\n",
+            "type": "string"
+          },
+          "segmentation": {
+            "description": "Controls how the model is broken into parts. Pick based on the user's wording:\n- Omit (or \"auto\"): user did NOT mention parts/segmentation (e.g. \"generate a car\"). The tool will derive parts automatically via an internal LLM call.\n- \"none\": user explicitly asked for no parts / a single piece (e.g. \"generate a car with no parts\", \"as one mesh\", \"single piece\").\n- \"explicit\": user named specific parts (e.g. \"a car with body and wheels\"). You MUST also pass partNames with the user's listed parts (max 8).\n",
+            "enum": [
+              "auto",
+              "none",
+              "explicit"
+            ],
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Primitive Generation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "generate_animation",
+      "title": "Animation Generation",
+      "description": "Generates new R15+ animations from a prompt, or upscales an existing R6 animation to R15.\nUse this tool whenever the user wants to create an animation, motion, or movement for a character.\nPass a 'textPrompt' to create a new animation, or an 'inputAssetId' to upscale an existing R6 animation.",
+      "inputSchema": {
+        "properties": {
+          "duration": {
+            "description": "Length of the animation in seconds (1 to 30). Only pass this if the user asks for a specific duration; otherwise the best duration is chosen automatically.",
+            "type": "number"
+          },
+          "inputAssetId": {
+            "description": "Asset id of an existing R6 animation clip to upscale.",
+            "type": "string"
+          },
+          "instance_path": {
+            "description": "Full Studio path to the rig Model to animate, e.g. \"Workspace.Rig1\", preferably from inspect_instance. Only pass this if the user specifies a rig. Otherwise omit it, and the tool will use the rig selected in Studio, or insert a default rig if none is selected.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "textPrompt": {
+            "description": "The animation description exactly as provided by the user. Do not paraphrase, summarize, or add detail.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Animation Generation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "generate_texture",
+      "title": "Texture Generation",
+      "description": "Re-textures an existing mesh using AI, given a text prompt describing the desired look. Requires a source MeshPart or Model. Replaces the source in place.",
+      "inputSchema": {
+        "properties": {
+          "hintImage": {
+            "description": "Optional reference image guiding the texture style. When provided, textPrompt may be an empty string.",
+            "type": "object"
+          },
+          "instance_path": {
+            "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
+            "type": "string"
+          },
+          "model": {
+            "description": "Generation mode. \"Fast\" (default) trades quality for speed. \"Quality\" is a research preview and can vary in results; it first generates a reference image from an automatically selected view, so it takes longer.",
+            "enum": [
+              "Fast",
+              "Quality"
+            ],
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "textPrompt": {
+            "description": "Text description of the desired texture/appearance, e.g. \"rusty metal\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "textPrompt",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Texture Generation",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "list_roblox_skills",
+      "title": "List Skills",
+      "description": "Call this first, before you answer any Roblox question or start any Roblox task, even a how-to question or a one-line change.\n\nRoblox changes faster than your training: engine APIs, services, limits and recommended patterns are added and replaced often, and what you remember of them is often missing, out of date or wrong. Code and answers built on that memory are the most common cause of broken, insecure or outdated Roblox games.\n\nRoblox skills close that gap. Each skill is a current guide to one area of Roblox work, from Roblox or from the creator: the APIs to use, best practices, step-by-step procedures and scripts, written to be followed as is.\n\nThis tool returns every skill in this Studio with when to use each. Read the list, load each skill that fits the request with get_roblox_skill, and base your answer or work on it. When no skill fits, use the Roblox documentation instead of memory.\n\nTo load a skill, call get_roblox_skill with {\"skill_name\": \"<name from this list>\"}, for example {\"skill_name\": \"rbx-open-cloud-usage\"}.\n\nSkills (name: when to use it):\n- rbx-configs-experimentation: change values live without a restart via ConfigService; feature flags, A/B tests, live-ops\n- rbx-convert-to-streaming: Convert a non-streaming Roblox game to use streaming or fix streaming bugs and anti-patterns.\n- rbx-create-skill: create, edit, update or rename a custom skill\n- rbx-debug: breakpoints and thread inspection to debug scripts at runtime, beyond print debugging\n- rbx-device-simulator-lua: test UI across devices and orientations with the Device Simulator\n- rbx-docs-search: look up current Roblox docs (Engine API, creator guides, Cloud API) with http_get\n- rbx-import-asset: import a model from Blender, Maya or an FBX/glTF file into Studio via Open Cloud upload\n- rbx-input-action-system: The skill for any input or controls work on Roblox, whether keyboard, mouse, gamepad, or touch....\n- rbx-instrument-analytics: audit and add AnalyticsService economy, funnel and custom events\n- rbx-luau-heap-profiling: \"Profile Luau heap memory and debug memory leaks in Roblox experiences. Use when the user reports...\n- rbx-network-simulator: simulate latency, packet loss, 3G/4G; measure lag, desync, rubber-banding\n- rbx-open-cloud-usage: create or manage developer products, game passes, assets, settings with open_cloud_invoke\n- rbx-perf-profiling: MicroProfiler data for CPU/GPU bottlenecks, frame spikes and memory by subsystem\n- rbx-permissions: Open Cloud scopes, 403s, 'not granted' errors, HTTP allowlist, data store access\n- rbx-process-receipt-misuse: \"Audit Developer Product receipt handling for ProcessReceipt misuse \u2014 out-of-experience...\n- rbx-scene-analysis: SceneAnalysisService: rendering, memory, instance counts and leaks in a place\n- rbx-unit-test: write, run and debug Luau unit tests for ModuleScripts",
+      "inputSchema": {
+        "properties": {
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List Skills",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "anthropic/alwaysLoad": true
+      }
+    },
+    {
+      "name": "create_skill",
+      "title": "Create Skill",
+      "description": "Create a new custom skill. The skill will be published and immediately available to the assistant.",
+      "inputSchema": {
+        "properties": {
+          "skill_body": {
+            "description": "The markdown body content \u2014 instructions the agent follows when the skill is invoked.",
+            "type": "string"
+          },
+          "skill_description": {
+            "description": "One-line description of what the skill does and when to use it. Written in third person.",
+            "type": "string"
+          },
+          "skill_name": {
+            "description": "Unique name for the skill. Lowercase letters, numbers, underscores, dashes only. Cannot start with 'rbx-'.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill_name",
+          "skill_description",
+          "skill_body",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Create Skill",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "generate_material",
+      "title": "Material Generation",
+      "description": "Returns the BaseMaterial and Name of the generated MaterialVariant. To use, these must both be set to the Material and MaterialVariant properties of BaseParts, respectively.",
+      "inputSchema": {
+        "properties": {
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
+            "type": "boolean"
+          },
+          "baseMaterial": {
+            "enum": [
+              "Plastic",
+              "SmoothPlastic",
+              "Wood",
+              "WoodPlanks",
+              "Marble",
+              "Basalt",
+              "Slate",
+              "CrackedLava",
+              "Concrete",
+              "Limestone",
+              "Granite",
+              "Pavement",
+              "Brick",
+              "Pebble",
+              "Cobblestone",
+              "Rock",
+              "Sandstone",
+              "CorrodedMetal",
+              "DiamondPlate",
+              "Foil",
+              "Metal",
+              "Grass",
+              "LeafyGrass",
+              "Sand",
+              "Fabric",
+              "Snow",
+              "Mud",
+              "Ground",
+              "Asphalt",
+              "Salt",
+              "Ice",
+              "Glacier",
+              "Cardboard",
+              "Carpet",
+              "CeramicTiles",
+              "ClayRoofTiles",
+              "RoofShingles",
+              "Leather",
+              "Plaster",
+              "Rubber"
+            ],
+            "type": "string"
+          },
+          "materialDescription": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "materialPattern": {
+            "enum": [
+              "Regular",
+              "Organic"
+            ],
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "materialPattern",
+          "materialId",
+          "baseMaterial",
+          "materialDescription",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Material Generation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "generate_avatar",
+      "title": "Generate Avatar",
+      "description": "Generate a new rigged, animatable R15 avatar (body, head, and clothing) from a text prompt using Roblox's avatar creation pipeline, then upload it as a persistent asset and insert it into Workspace in front of the camera. Use this when the user asks to create, generate, or design a new avatar or character from a description. To rig a Model that already exists in the place, use auto_setup_avatar instead. Long-running (usually several minutes): prefer setting 'async' to true and only call wait_job_finished when you need the result.",
+      "inputSchema": {
+        "properties": {
+          "avatarName": {
+            "description": "Short name for the avatar in Workspace, two to four words, e.g. 'Silver Knight'. Omit to use a numbered default name.",
+            "type": "string"
+          },
+          "dynamicHead": {
+            "description": "true generates a dynamic (facially animatable) head, false a static head. Omit to use the default.",
+            "type": "boolean"
+          },
+          "pipelineName": {
+            "description": "npc generates the avatar with clothing baked in. modesty generates the body only, with a modesty layer. Omit to use the default.",
+            "enum": [
+              "npc",
+              "modesty"
+            ],
+            "type": "string"
+          },
+          "r15Plus": {
+            "description": "true generates an R15+ avatar with a HumanoidRigDescription and DigitsRigDescriptions, false a standard R15 avatar. Omit to use the default.",
+            "type": "boolean"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "textPrompt": {
+            "description": "Description of the avatar to generate, e.g. 'a knight in silver armor with a red cape'.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "textPrompt",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Generate Avatar",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "start_stop_play",
+      "title": "Start/Stop Play",
+      "description": "Start play the game or stop the play.",
+      "inputSchema": {
+        "properties": {
+          "is_start": {
+            "description": "true to start the game, false to stop the game and return to edit mode.",
+            "type": "boolean"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_start",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Start/Stop Play",
+        "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
@@ -1229,304 +1883,20 @@
       }
     },
     {
-      "name": "generate_scene",
-      "title": "Generate Layout",
-      "description": "Generates a scene of models and parts from a text prompt and/or reference images, placed within an optional bounding box, and runs the generated script in the DataModel.",
+      "name": "video_capture",
+      "title": "Start/Stop Video Capture",
+      "description": "Start or stop recording a video of the game during a playtest.\nPrefer screenshots for most visual checks \u2014 they are much cheaper; for changes over time, a few screenshots usually suffice. Use video capture only when the question is about how something looks while it's in motion or changing \u2014 smoothness, timing, or brief events that still frames would miss \u2014 or when recording a sequence for the user to review. If the question is just whether something changed, use screenshots.\nCall with is_start=true, perform the actions, then call with is_start=false. When stopping, returns JSON with recording_id, status (\"completed\" or \"partial\"), artifact paths (video, manifest, frame_times), and known capture warnings. Status \"partial\" means capture ended early (for example the duration limit); it is not evidence that gameplay ended. Media is not inlined\u2014retrieve it from the returned file paths only when needed.",
       "inputSchema": {
         "properties": {
-          "boundingBoxPosition": {
-            "description": "World-space position of the area to generate the scene in.",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "z": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "z"
-            ],
-            "type": "object"
-          },
-          "boundingBoxSize": {
-            "description": "Size (in studs) of the area to generate the scene in.",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "z": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "z"
-            ],
-            "type": "object"
-          },
-          "images": {
-            "description": "Reference images that guide the scene. Each is an image content object ({ type = \"image\", data = <base64>, mimeType = <e.g. \"image/png\"> }) or the URI of an attached image. Either this or textPrompt must be provided.",
-            "items": {
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "textPrompt": {
-            "description": "Text description of the desired scene. Either this or images must be provided.",
-            "type": "string"
-          },
-          "useMeshGen": {
-            "description": "Whether to generate meshes for scene objects. Defaults to true.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Generate Layout",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "script_grep",
-      "title": "Grep Search",
-      "description": "Runs a search for a string pattern over all script contents in the game. To avoid overwhelming output, the results are capped at 50 matches.",
-      "inputSchema": {
-        "properties": {
-          "query": {
-            "description": "The string or Luau pattern to search for.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "query",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Grep Search",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "wait_job_finished",
-      "title": "Wait Job Finished",
-      "description": "Wait for a background job to finish. Returns the final status and details when the job reaches a terminal state (Completed, Failed, or Cancelled).\n\nPass the jobId returned when a tool was called with its 'async' argument set to true.\n\nOnly call this tool when:\n- The user EXPLICITLY asks to wait for a backgrounded job to finish (e.g. \"wait for it to complete\", \"let me know when it's done\")\n- You need to confirm a job's result before performing a follow-up action that depends on it",
-      "inputSchema": {
-        "properties": {
-          "jobId": {
-            "description": "The jobId returned when a tool was called with its 'async' argument set to true.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "timeout": {
-            "description": "Maximum time in seconds to wait for the job to finish. Defaults to 600 seconds.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "jobId",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Wait Job Finished",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "generate_procedural_model",
-      "title": "Primitive Generation",
-      "description": "Creates 3D objects built from primitive parts (blocks, spheres, cylinders, wedges) as a ProceduralModel with configurable attributes.\nUse this tool when the user wants to:\n- Create or build a 3D object, model, character, creature, vehicle, building, scenery, or any physical thing in the workspace\n- Generate something from a reference image\n- Create an object with tunable parameters (e.g. \"add attributes to control head size, arm length, color\")\n- Build anything described as \"procedural\", \"parametric\", \"configurable\", or \"with attributes\"\n\nThe output is a ProceduralModel: a scripted model whose appearance is controlled by user-editable attributes (like size, color, proportions). The user can tweak these attributes after generation without regenerating.\n\nThe tool automatically inserts the generated model into the workspace. You do not need to run any code afterward.\n\nCRITICAL: This is a long-running generative tool. Default to calling it with the 'async' argument set to true, which runs the generation in the background and returns immediately with a jobId. Handle other tasks while the generation is in-progress, and only call the 'wait_job_finished' tool when you absolutely need the result.",
-      "inputSchema": {
-        "properties": {
-          "async": {
-            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
-            "type": "boolean"
-          },
-          "attachedImageUri": {
-            "description": "The image URI (IMAGEID_<id>) from the user's attached image. Always pass this when the user provides a reference image.",
-            "type": "string"
-          },
-          "partNames": {
-            "description": "List of part names that define the structure of the generated model. Accepts a comma-separated string (e.g. 'body, left wheel, right wheel, door') or a JSON array of strings (e.g. ['body', 'left wheel', 'right wheel', 'door']). Required when segmentation='explicit'. Maximum 8 parts (excess will be truncated).",
-            "type": "string"
-          },
-          "prompt": {
-            "description": "A text description of what to create and what attributes to expose.\nPass the user's own words. If they mention specific configurable properties (e.g. \"head size\", \"arm length\", \"wheel count\"), include those in the prompt so the generated model exposes them as editable attributes.\nIf an image is attached and the user gave no text description, pass an empty string.\nDo NOT describe or interpret the attached image \u2014 only pass the user's own words.\n",
-            "type": "string"
-          },
-          "segmentation": {
-            "description": "Controls how the model is broken into parts. Pick based on the user's wording:\n- Omit (or \"auto\"): user did NOT mention parts/segmentation (e.g. \"generate a car\"). The tool will derive parts automatically via an internal LLM call.\n- \"none\": user explicitly asked for no parts / a single piece (e.g. \"generate a car with no parts\", \"as one mesh\", \"single piece\").\n- \"explicit\": user named specific parts (e.g. \"a car with body and wheels\"). You MUST also pass partNames with the user's listed parts (max 8).\n",
+          "datamodel_type": {
+            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
             "enum": [
-              "auto",
-              "none",
-              "explicit"
+              "Client"
             ],
             "type": "string"
           },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "prompt",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Primitive Generation",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
-      }
-    },
-    {
-      "name": "generate_animation",
-      "title": "Animation Generation",
-      "description": "Generates new R15+ animations from a prompt, or upscales an existing R6 animation to R15.\nUse this tool whenever the user wants to create an animation, motion, or movement for a character.\nPass a 'textPrompt' to create a new animation, or an 'inputAssetId' to upscale an existing R6 animation.",
-      "inputSchema": {
-        "properties": {
-          "duration": {
-            "description": "Length of the animation in seconds (1 to 30). Only pass this if the user asks for a specific duration; otherwise the best duration is chosen automatically.",
-            "type": "number"
-          },
-          "inputAssetId": {
-            "description": "Asset id of an existing R6 animation clip to upscale.",
-            "type": "string"
-          },
-          "instance_path": {
-            "description": "Full Studio path to the rig Model to animate, e.g. \"Workspace.Rig1\", preferably from inspect_instance. Only pass this if the user specifies a rig. Otherwise omit it, and the tool will use the rig selected in Studio, or insert a default rig if none is selected.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "textPrompt": {
-            "description": "The animation description exactly as provided by the user. Do not paraphrase, summarize, or add detail.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Animation Generation",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "segment_mesh",
-      "title": "Mesh Segmentation",
-      "description": "Segments an existing mesh into named sub-parts using AI. Requires a source MeshPart or Model and up to 5 part names (e.g. [\"head\", \"body\", \"tail\"]). Returns a new Model containing the segmented parts, inserted as a sibling of the source.",
-      "inputSchema": {
-        "properties": {
-          "instance_path": {
-            "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
-            "type": "string"
-          },
-          "parts": {
-            "description": "List of part names to segment the mesh into (max 5). Example: [\"head\", \"body\", \"tail\"].",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "parts",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Mesh Segmentation",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      }
-    },
-    {
-      "name": "list_skills",
-      "title": "List Skills",
-      "description": "Lists every available skill with its source and a description of when to use it. Call this before starting a task to find skills that cover it, then load one with skill.",
-      "inputSchema": {
-        "properties": {
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "List Skills",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "start_stop_play",
-      "title": "Start/Stop Play",
-      "description": "Start play the game or stop the play.",
-      "inputSchema": {
-        "properties": {
           "is_start": {
-            "description": "true to start the game, false to stop the game and return to edit mode.",
+            "description": "true to start recording, false to stop recording and return a compact JSON handoff with recording_id, status, artifact file paths, and capture warnings.",
             "type": "boolean"
           },
           "studio_id": {
@@ -1536,100 +1906,17 @@
         },
         "required": [
           "is_start",
+          "datamodel_type",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Start/Stop Play",
+        "title": "Start/Stop Video Capture",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
-      }
-    },
-    {
-      "name": "create_skill",
-      "title": "Create Skill",
-      "description": "Create a new custom skill. The skill will be published and immediately available to the assistant.",
-      "inputSchema": {
-        "properties": {
-          "skill_body": {
-            "description": "The markdown body content \u2014 instructions the agent follows when the skill is invoked.",
-            "type": "string"
-          },
-          "skill_description": {
-            "description": "One-line description of what the skill does and when to use it. Written in third person.",
-            "type": "string"
-          },
-          "skill_name": {
-            "description": "Unique name for the skill. Lowercase letters, numbers, underscores, dashes only. Cannot start with 'rbx-'.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill_name",
-          "skill_description",
-          "skill_body",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Create Skill",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "generate_avatar",
-      "title": "Generate Avatar",
-      "description": "Generate a new rigged, animatable R15 avatar (body, head, and clothing) from a text prompt using Roblox's avatar creation pipeline, then upload it as a persistent asset and insert it into Workspace in front of the camera. Use this when the user asks to create, generate, or design a new avatar or character from a description. To rig a Model that already exists in the place, use auto_setup_avatar instead. Long-running (usually several minutes): prefer setting 'async' to true and only call wait_job_finished when you need the result.",
-      "inputSchema": {
-        "properties": {
-          "dynamicHead": {
-            "description": "true generates a dynamic (facially animatable) head, false a static head. Omit to use the default.",
-            "type": "boolean"
-          },
-          "pipelineName": {
-            "description": "npc generates the avatar with clothing baked in. modesty generates the body only, with a modesty layer. Omit to use the default.",
-            "enum": [
-              "npc",
-              "modesty"
-            ],
-            "type": "string"
-          },
-          "r15Plus": {
-            "description": "true generates an R15+ avatar with a HumanoidRigDescription and DigitsRigDescriptions, false a standard R15 avatar. Omit to use the default.",
-            "type": "boolean"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "textPrompt": {
-            "description": "Description of the avatar to generate, e.g. 'a knight in silver armor with a red cape'.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "textPrompt",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Generate Avatar",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
       }
     },
     {
@@ -1701,170 +1988,6 @@
         "title": "Mesh Generation",
         "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
-      }
-    },
-    {
-      "name": "generate_material",
-      "title": "Material Generation",
-      "description": "Returns the BaseMaterial and Name of the generated MaterialVariant. To use, these must both be set to the Material and MaterialVariant properties of BaseParts, respectively.",
-      "inputSchema": {
-        "properties": {
-          "async": {
-            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
-            "type": "boolean"
-          },
-          "baseMaterial": {
-            "enum": [
-              "Plastic",
-              "SmoothPlastic",
-              "Wood",
-              "WoodPlanks",
-              "Marble",
-              "Basalt",
-              "Slate",
-              "CrackedLava",
-              "Concrete",
-              "Limestone",
-              "Granite",
-              "Pavement",
-              "Brick",
-              "Pebble",
-              "Cobblestone",
-              "Rock",
-              "Sandstone",
-              "CorrodedMetal",
-              "DiamondPlate",
-              "Foil",
-              "Metal",
-              "Grass",
-              "LeafyGrass",
-              "Sand",
-              "Fabric",
-              "Snow",
-              "Mud",
-              "Ground",
-              "Asphalt",
-              "Salt",
-              "Ice",
-              "Glacier",
-              "Cardboard",
-              "Carpet",
-              "CeramicTiles",
-              "ClayRoofTiles",
-              "RoofShingles",
-              "Leather",
-              "Plaster",
-              "Rubber"
-            ],
-            "type": "string"
-          },
-          "materialDescription": {
-            "type": "string"
-          },
-          "materialId": {
-            "type": "string"
-          },
-          "materialPattern": {
-            "enum": [
-              "Regular",
-              "Organic"
-            ],
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "materialPattern",
-          "materialId",
-          "baseMaterial",
-          "materialDescription",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Material Generation",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
-      }
-    },
-    {
-      "name": "inspect_instance",
-      "title": "Inspect Instance",
-      "description": "Inspect a specific Roblox instance to get all its properties, attributes, and children summary.\nReturns detailed information about instances including all readable properties, custom attributes, \nand a comprehensive summary of immediate children and recursive child counts.\nIf multiple instances match the same path, all matches will be returned.\nUse this tool after using GameTree to explore specific instances in detail.\n\nSINGLE MATCH OUTPUT FORMAT:\n{\n  \"name\": \"MyPart\",\n  \"className\": \"Part\",\n  \"path\": \"Workspace.MyPart\",\n  \"uniqueId\": \"1234567890ABCDEF\",\n  \"properties\": {\n    \"Anchored\": true,\n    \"CanCollide\": true,\n    \"CFrame.Position\": \"0, 10, 0\",\n    \"CFrame.Rotation\": \"1, 0, 0, 0, 1, 0, 0, 0, 1\",\n    // ... all other readable properties\n  },\n  \"attributes\": {\n    \"CustomTag\": \"PlayerSpawn\",\n    \"SpawnDelay\": 5,\n    \"IsActive\": true\n  },\n  \"children\": {\n    \"immediateChildren\": [\n      {\n        \"className\": \"Part\",\n        \"path\": \"Workspace.MyPart.ChildPart\"\n      },\n      {\n        \"className\": \"Model\",\n        \"path\": \"Workspace.MyPart.ChildModel\"\n      }\n    ],\n    \"childrenCount\": 2,\n    \"totalDescendants\": 8\n  }\n}\n\nCHILDREN SUMMARY FIELDS:\n- immediateChildren: Array of direct children with className and path only (no name, childCount, or uniqueId)\n- childrenCount: Number of direct children\n- totalDescendants: Total count of all descendants (children, children's children, etc.)\n\nuniqueId is included for the main inspected instance when available. This is a unique identifier for each instance in the DataModel.\n\nMULTIPLE MATCHES OUTPUT FORMAT:\n{\n  \"matches\": [\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"Part\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX1234567890ABCDEF\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    },\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"MeshPart\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX9876543210FEDCBA\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    }\n  ],\n  \"count\": 2,\n  \"totalFound\": 2,\n  \"note\": \"Multiple instances found with path 'Workspace.MyPart'. All 2 matches are included below.\"\n}\n\nWHEN TOO MANY MATCHES (>20):\n{\n  \"matches\": [ /* first 20 matches with full details */ ],\n  \"count\": 20,\n  \"totalFound\": 45,\n  \"note\": \"Multiple instances found with path 'Workspace.Part'.\",\n  \"warning\": \"Found 45 total matches, but only showing first 20 due to output limits. Consider using a more specific path to narrow down results.\"\n}\n\nPATH SPECIFICATION:\n- Use dot notation: \"Workspace.Model.Part\"\n- Can include or omit \"game.\" prefix\n- Path must match instance hierarchy\n- If multiple instances have the same name at the same level, all will be returned\n- Maximum of 20 matches will be returned (with warning if more exist)\n\nEXAMPLES:\n- Inspect with children: InspectInstance(path: \"Workspace.Baseplate\")\n- Multiple matches: InspectInstance(path: \"Workspace.Part\") \u2192 Returns up to 20 Parts with children summary\n- Case-insensitive: InspectInstance(path: \"workspace.baseplate\")\n- Inspect script: InspectInstance(path: \"ServerScriptService.MainScript\")\n- Inspect GUI: InspectInstance(path: \"StarterGui.ScreenGui.Frame\")\n- With game prefix: InspectInstance(path: \"game.Workspace.Model\")\n\nCHILDREN SUMMARY USE CASES:\n- Understand instance hierarchy structure\n- Count total descendants for performance considerations\n- See immediate children for navigation purposes\n- Identify complex models with many nested children\n- Plan traversal strategies for large hierarchies\n",
-      "inputSchema": {
-        "properties": {
-          "path": {
-            "description": "Path to the instance(s) to inspect using dot notation (case-insensitive). Returns detailed properties, attributes, and children summary. If multiple instances match, up to 20 will be returned with a warning if more exist. Example: 'Workspace.Model.Part' or 'workspace.model.part'",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Inspect Instance",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "generate_texture",
-      "title": "Texture Generation",
-      "description": "Re-textures an existing mesh using AI, given a text prompt describing the desired look. Requires a source MeshPart or Model. Replaces the source in place.",
-      "inputSchema": {
-        "properties": {
-          "hintImage": {
-            "description": "Optional reference image guiding the texture style. When provided, textPrompt may be an empty string.",
-            "type": "object"
-          },
-          "instance_path": {
-            "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
-            "type": "string"
-          },
-          "model": {
-            "description": "Generation mode. \"Fast\" (default) trades quality for speed. \"Quality\" is a research preview and can vary in results; it first generates a reference image from an automatically selected view, so it takes longer.",
-            "enum": [
-              "Fast",
-              "Quality"
-            ],
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "textPrompt": {
-            "description": "Text description of the desired texture/appearance, e.g. \"rusty metal\".",
-            "type": "string"
-          }
-        },
-        "required": [
-          "textPrompt",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Texture Generation",
-        "readOnlyHint": false,
-        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": true
       }
@@ -2096,5 +2219,6 @@
         "openWorldHint": true
       }
     }
-  ]
+  ],
+  "profile": "default"
 }

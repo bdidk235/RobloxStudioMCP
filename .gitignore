@@ -17,5 +17,11 @@ venv/
 .DS_Store
 Thumbs.db
 
+# A live capture taken with this machine's ClientAppSettings.json active is one
+# box's flag surface, not the project's. Keep it local: the committed pin is the
+# default surface, and the doctor grades only that.
+contract/upstream_live_dump_overrides.json
+contract/upstream_tools_overrides.json
+
 # node/ was removed on Python-only main (see branch parity); never re-add it here.
 node/

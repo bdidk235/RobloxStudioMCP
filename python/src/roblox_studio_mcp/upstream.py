@@ -54,12 +54,13 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 #: ``extended`` (this repository's own tools, pinned by `contract/tools.json`).
 TRUST_UPSTREAM = "proxied_upstream"
 
-#: How many snapshot tools may be absent from a live list before the absence
-#: is read as "the proxy could not enumerate" rather than "Studio dropped
-#: them". Measured against the real failure mode: a rename or drop removes
-#: *one* tool, while an unhealthy uplink returns nothing or nearly nothing.
-#: A single disappearance fails the check; a mass disappearance warns, so a
-#: flaky Studio state cannot redden CI on a signal nobody can act on.
+#: The size at which a live list is read as "the proxy could not enumerate"
+#: rather than "Studio dropped tools". An answer with nothing in it always
+#: counts; an answer with at most this many tools counts only when the pin is
+#: larger than this, because on a small pin "nearly empty" is just "dropped".
+#: A populated list missing a few is a surface change, however many "a few" is:
+#: the old rule (three or more missing) graded every drop as a proxy fault, so a
+#: build that genuinely shed five tools would have exited 0.
 TRANSIENT_MISSING_LIMIT = 3
 
 FAIL = "FAIL"
@@ -123,6 +124,11 @@ def build_snapshot(dump: Mapping[str, Any]) -> Dict[str, Any]:
         proxy["name"] = str(server_info["name"])
     if server_info.get("version"):
         proxy["version"] = str(server_info["version"])
+    # The handshake carries no build id; `mcp.bat -V` does. Recorded when the
+    # capture could read it, so a pin says which proxy answered - and omitted
+    # entirely otherwise, which keeps older dumps reproducible unchanged.
+    if dump.get("proxy_version"):
+        proxy["build"] = str(dump["proxy_version"])
     snapshot: Dict[str, Any] = {
         "_comment": (
             "The upstream (relayed) tool surface, captured from a live "
@@ -131,12 +137,22 @@ def build_snapshot(dump: Mapping[str, Any]) -> Dict[str, Any]:
             "is graded, not asserted byte-for-byte. Refresh after a Studio "
             "update with `python contract/build_upstream.py --live` (writes "
             "this file and contract/upstream_live_dump.json together), and "
-            "check any time with `python -m roblox_studio_mcp.doctor "
-            "--upstream`. Generated file; do not hand-edit."
+            "check any time with `python -m roblox_studio_mcp.doctor` - step 4 "
+            "grades this file against the live list. Generated file; do not "
+            "hand-edit."
+            + (
+                " CAPTURED WITH THIS MACHINE'S ClientAppSettings.json ACTIVE:"
+                " this is one machine's surface, not the default one, and the"
+                " doctor does not grade it."
+                if dump.get("overrides") == "present"
+                else ""
+            )
         ),
         "trust": TRUST_UPSTREAM,
         "captured": str(dump.get("captured", "")),
         "source": str(dump.get("source", "")),
+        "overrides": str(dump.get("overrides") or "unknown"),
+        **({"profile": str(dump["profile"])} if dump.get("profile") else {}),
         "tool_count": len(tools),
         "tools": tools,
     }
@@ -220,7 +236,9 @@ class UpstreamReport:
 
 
 def compare_snapshot(
-    snapshot: Mapping[str, Any], live_tools: Sequence[Mapping[str, Any]]
+    snapshot: Mapping[str, Any],
+    live_tools: Sequence[Mapping[str, Any]],
+    studio_attached: bool = True,
 ) -> UpstreamReport:
     """Grade a live ``tools/list`` against the pinned snapshot.
 
@@ -230,14 +248,22 @@ def compare_snapshot(
       That is the silent risk this whole mechanism exists for: a renamed or
       dropped upstream tool breaks every caller that invokes it, at runtime,
       in someone's session, with nothing upstream of the call reporting it.
-      *Unless* the list looks unenumerated - ``TRANSIENT_MISSING_LIMIT`` or
-      more tools gone at once, or nothing live at all. That pattern is a proxy
-      whose Studio uplink never warmed, not a Studio that dropped tools, and
-      failing on it would redden CI for a state the next run fixes. Those
-      absences are warnings, and the report says which pattern it saw.
+      *Unless* the list looks unenumerated - empty, or carrying at most
+      ``TRANSIENT_MISSING_LIMIT`` tools when the pin holds more than that. That
+      is the shape a proxy whose Studio uplink never warmed produces, not a
+      Studio that dropped tools, and failing on it would redden CI for a state
+      the next run fixes. Those absences are warnings, and the report says
+      which pattern it saw. A populated list that lost some tools is a surface
+      change, however many "some" is.
     * **new** (live, absent from the snapshot) is a **warning**. Roblox may add
       tools at any update; nothing in this repo breaks. It is a prompt to
-      refresh the snapshot, not a defect.
+      refresh the snapshot, not a defect. *Unless* no Studio is attached: the
+      proxy then relays its whole catalog, so an extra tool may be one this
+      machine's flags hide rather than an upstream addition. Measured
+      2026-11-24 - a fresh proxy with no Studio connected answered with all 49
+      catalog tools, against the 41 a default-flag Studio relays. Those extras
+      are reported once, as ungraded, because the only safe refresh is from a
+      capture that had a Studio attached.
     * **a removed property, or a changed required set** is a **failure**. A
       caller built against the snapshot passes a parameter that no longer
       exists (silently ignored or refused, depending on the side), or omits one
@@ -260,7 +286,14 @@ def compare_snapshot(
     report = UpstreamReport(checked=len(pinned), live_count=len(live))
 
     missing = sorted(set(pinned) - set(live))
-    looks_unenumerated = len(missing) >= TRANSIENT_MISSING_LIMIT or not live
+    # An empty answer is always "the proxy never warmed", whatever the pin's
+    # size. A *nearly* empty one only means that when the pin is bigger than the
+    # tolerance itself: with two tools pinned, one live is a genuine drop and
+    # keying on the live count alone graded it as a proxy fault and exited 0.
+    # Found by review on 2026-11-24 and proven with a two-tool pin.
+    looks_unenumerated = not live or (
+        len(live) <= TRANSIENT_MISSING_LIMIT and len(pinned) > TRANSIENT_MISSING_LIMIT
+    )
     for name in missing:
         if looks_unenumerated:
             report.findings.append(
@@ -268,11 +301,11 @@ def compare_snapshot(
                     WARNING,
                     "missing",
                     name,
-                    "absent from the live list, but %d tool(s) are gone at "
-                    "once - that pattern is a proxy that failed to enumerate, "
-                    "not a drop. Re-run once Studio is settled; if a single "
-                    "tool is still absent next time it becomes a failure."
-                    % len(missing),
+                    "absent from a live list that looks unenumerated (%d live, "
+                    "%d pinned) - that pattern is a proxy that failed to "
+                    "enumerate, not a drop. Re-run once Studio is settled; a "
+                    "populated list still missing this tool is a failure."
+                    % (len(live), len(pinned)),
                 )
             )
         else:
@@ -290,14 +323,34 @@ def compare_snapshot(
                 )
             )
 
-    for name in sorted(set(live) - set(pinned)):
+    extra = sorted(set(live) - set(pinned))
+    if extra and studio_attached:
+        for name in extra:
+            report.findings.append(
+                Finding(
+                    WARNING,
+                    "new",
+                    name,
+                    "live but not pinned - upstream added a tool. Nothing here "
+                    "breaks; refresh the snapshot to record it.",
+                )
+            )
+    elif extra:
+        # One line, not one per tool: they share a cause, and the cause is not
+        # an upstream change. Measured 2026-11-24 - with no Studio attached a
+        # fresh proxy answers with its whole 49-tool catalog, so these are the
+        # tools a default-flag Studio hides. Refreshing here would pin the
+        # unfiltered surface as if it were the default one.
         report.findings.append(
             Finding(
                 WARNING,
-                "new",
-                name,
-                "live but not pinned - upstream added a tool. Nothing here "
-                "breaks; refresh the snapshot to record it.",
+                "ungraded",
+                "%d tool(s)" % len(extra),
+                "live but not pinned, and not gradable without a Studio: an "
+                "unattached proxy relays its whole catalog, so an extra tool "
+                "may be one this machine's flags hide rather than an upstream "
+                "addition (%s). Open a Studio and capture before refreshing."
+                % ", ".join(extra),
             )
         )
 

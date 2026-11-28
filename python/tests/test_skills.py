@@ -432,26 +432,32 @@ class _RelayClient:
     runs), and the built-in skill call itself.
     """
 
-    def __init__(self, studios, skill_text="BUILTIN BODY"):
+    def __init__(self, studios, skill_text="BUILTIN BODY", skill_tools=("skill",)):
         self.studios = studios
         self.skill_text = skill_text
+        self.skill_tools = tuple(skill_tools)
         self.calls = []
 
     async def list_tools(self):
-        return [
-            Tool("list_roblox_studios"),
-            Tool(
-                "skill",
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "skill_name": {"type": "string"},
-                        "studio_id": {"type": "string"},
+        # Whichever spelling of the built-in skill tool this fake build
+        # advertises - the relay resolves it, and the real catalog has moved
+        # from `skill` to `get_roblox_skill`.
+        tools = [Tool("list_roblox_studios")]
+        for builtin in self.skill_tools:
+            tools.append(
+                Tool(
+                    builtin,
+                    input_schema={
+                        "type": "object",
+                        "properties": {
+                            "skill_name": {"type": "string"},
+                            "studio_id": {"type": "string"},
+                        },
+                        "required": ["skill_name", "studio_id"],
                     },
-                    "required": ["skill_name", "studio_id"],
-                },
-            ),
-        ]
+                )
+            )
+        return tools
 
     async def call_tool(self, name, arguments):
         self.calls.append((name, arguments))
@@ -463,7 +469,7 @@ class _RelayClient:
                     ]
                 }
             )
-        if name == "skill":
+        if name in self.skill_tools:
             return CallToolResult.from_dict(
                 {"content": [{"type": "text", "text": self.skill_text}]}
             )
@@ -542,6 +548,81 @@ class TestBuiltinSkillRelay(unittest.IsolatedAsyncioTestCase):
             [],
             "a pinned id must not trigger mesh resolution",
         )
+
+    async def test_a_post_rename_build_relays_through_get_roblox_skill(self):
+        """Build 0.748.0.7481526 (2026-11-17) renamed `skill` to
+        `get_roblox_skill`. A hardcoded old name would make every rbx-*
+        request an unknown-tool error on that build.""",
+        client = _RelayClient([{"id": "sid-1", "name": "Game"}], skill_tools=("get_roblox_skill",))
+        text = _relay_text(await es._call_skill(client, {"skill_name": "rbx-debug"}))
+        self.assertIn("built-in `get_roblox_skill` tool", text)
+        self.assertIn("BUILTIN BODY", text)
+        self.assertEqual(
+            [c[0] for c in client.calls if c[0].endswith("skill")],
+            ["get_roblox_skill"],
+        )
+
+    async def test_both_spellings_prefer_the_new_one(self):
+        """A proxy that advertises both is mid-rollout; the new name is the
+        one that will survive, so it is the one called.""",
+        client = _RelayClient(
+            [{"id": "sid-1", "name": "Game"}], skill_tools=("skill", "get_roblox_skill")
+        )
+        await es._call_skill(client, {"skill_name": "rbx-debug"})
+        self.assertEqual(
+            [c[0] for c in client.calls if c[0].endswith("skill")],
+            ["get_roblox_skill"],
+        )
+
+    async def test_a_client_that_cannot_list_tools_uses_the_newest_name(self):
+        """A double, a mock, a transport with no catalog: there is nothing to
+        resolve against, so the newest spelling is tried and the proxy's own
+        error is the one the caller sees.""",
+
+        class _Bare:
+            pass
+
+        self.assertEqual(await es._builtin_skill_tool(_Bare()), "get_roblox_skill")
+
+    async def test_a_catalog_that_raises_falls_back_to_the_newest_name(self):
+        class _Broken:
+            async def list_tools(self):
+                raise RuntimeError("uplink went away")
+
+        self.assertEqual(await es._builtin_skill_tool(_Broken()), "get_roblox_skill")
+
+    async def test_neither_spelling_falls_back_to_the_newest_name(self):
+        """No skill tool at all is not resolvable here: the call fails with
+        the proxy's error naming the tool, rather than a guess about which
+        build it is.""",
+
+        class _Empty:
+            async def list_tools(self):
+                return [Tool("something_else")]
+
+        self.assertEqual(await es._builtin_skill_tool(_Empty()), "get_roblox_skill")
+
+    async def test_a_name_outside_our_namespace_relays(self):
+        """Studio's new-skill dialog refuses the rbx- prefix - "not start with
+        rbx-" - so requiring that prefix made every skill a user could create
+        unreachable. A local miss for any non-rsx name goes to Studio now.""",
+        client = _RelayClient(
+            [{"id": "sid-1", "name": "Game"}], skill_tools=("get_roblox_skill",)
+        )
+        text = _relay_text(await es._call_skill(client, {"skill_name": "hi"}))
+        self.assertIn("BUILTIN BODY", text)
+        self.assertIn("built-in `get_roblox_skill` tool", text)
+        relayed = [c for c in client.calls if c[0].endswith("skill")]
+        self.assertEqual([c[0] for c in relayed], ["get_roblox_skill"])
+        self.assertEqual(relayed[0][1]["skill_name"], "hi")
+
+    async def test_an_unknown_rsx_name_stays_local(self):
+        """A typo inside our own namespace must not become a network round
+        trip that answers with Studio's error instead of our list.""",
+        client = _RelayClient([{"id": "sid-1", "name": "Game"}])
+        with self.assertRaises(SkillError):
+            await es._call_skill(client, {"skill_name": "rsx-nope"})
+        self.assertEqual([c[0] for c in client.calls if c[0].endswith("skill")], [])
 
     async def test_a_non_rbx_unknown_keeps_the_local_near_miss(self):
         client = _RelayClient([{"id": "sid-1", "name": "Game"}])

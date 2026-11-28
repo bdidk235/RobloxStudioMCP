@@ -40,7 +40,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 sys.path.insert(0, os.path.join(_ROOT, "python", "src"))
 sys.path.insert(0, _ROOT)  # so `contract.build_upstream` imports as a package
 
-from contract.build_upstream import SNAPSHOT_PATH  # noqa: E402
+from contract.build_upstream import (  # noqa: E402
+    SNAPSHOT_PATH,
+    profile_paths,
+    resolve_profile,
+)
 from roblox_studio_mcp.extended_server import _EXTENDED_TOOLS  # noqa: E402
 from roblox_studio_mcp.upstream import (  # noqa: E402
     TRUST_UPSTREAM,
@@ -56,6 +60,13 @@ DUMP_PATH = os.path.join(_ROOT, "contract", "upstream_live_dump.json")
 CATALOG_PATH = os.path.join(_ROOT, "docs", "catalog.js")
 
 EXTENDED_NAMES = {t.name for t in _EXTENDED_TOOLS}
+
+#: Exported names that differ from the tracker's `ToolNames`, which says
+#: `skill` / `list_skills` in 0.747 and 0.748 alike. The proxy exports the new
+#: names behind `FFlagAssistantMcpRobloxSkillToolNames`. Both sides are
+#: legitimate steer targets - a caller on either build needs the note - and the
+#: test below requires both to be present.
+RENAMED_UPSTREAM = {"skill": "get_roblox_skill", "list_skills": "list_roblox_skills"}
 
 
 def _read_json(path):
@@ -100,6 +111,37 @@ class SnapshotIsPinned(unittest.TestCase):
             "contract/build_upstream.py --live` after a Studio update, or "
             "`--from contract/upstream_live_dump.json` to rebuild offline.",
         )
+
+    def test_the_proxy_build_is_recorded_when_the_capture_read_it(self):
+        """`mcp.bat -V` names the proxy (`StudioMCP 1.0.0 (1bee6fb)`); the
+        handshake does not. A dump without it must not gain a null key, or every
+        older dump stops reproducing its committed snapshot."""
+        base = {"captured": "2026-11-23", "source": "test", "tools": []}
+        self.assertNotIn("proxy", build_snapshot(base))
+        with_build = dict(base, proxy_version="StudioMCP 1.0.0 (1bee6fb)")
+        self.assertEqual(
+            build_snapshot(with_build)["proxy"]["build"], "StudioMCP 1.0.0 (1bee6fb)"
+        )
+
+    def test_the_snapshot_records_which_profile_was_captured(self):
+        """`overrides` is what the machine could verify; on a shell without
+        `LOCALAPPDATA` that is `unknown` even when the file was absent, so the
+        run's own intent is recorded too. Found by review, 2026-11-24: the
+        artifact could not tell "default capture by intent" from "unknown"."""
+        base = {"captured": "2026-11-24", "source": "test", "tools": []}
+        self.assertNotIn("profile", build_snapshot(base))
+        with_profile = dict(base, profile="default", overrides="unknown")
+        snapshot = build_snapshot(with_profile)
+        self.assertEqual(snapshot["profile"], "default")
+        self.assertEqual(snapshot["overrides"], "unknown")
+
+    def test_the_snapshot_records_whether_local_overrides_were_active(self):
+        r"""`%LOCALAPPDATA%\Roblox\ClientSettings\ClientAppSettings.json` is this
+        machine's override file, and an override can enable a tool the default
+        build hides - so a catalog taken with it present is this box's surface,
+        not Studio's. "unknown" is the honest value for the 2026-11-11 capture,
+        made before the field existed."""
+        self.assertIn(self.snapshot.get("overrides"), ("present", "absent", "unknown"))
 
     def test_the_snapshot_declares_the_upstream_trust_label(self):
         self.assertEqual(self.snapshot.get("trust"), TRUST_UPSTREAM)
@@ -159,7 +201,11 @@ class TheTwoTrustLabelsStaySeparate(unittest.TestCase):
         snapshot pinned, an upstream rename turns this red instead of leaving
         the note quietly wrong - and `test_contract.py` already pins the other
         end, that each steer's note names an existing extended tool."""
-        pinned = set(snapshot_names(self.snapshot))
+        pinned = (
+            set(snapshot_names(self.snapshot))
+            | set(RENAMED_UPSTREAM)
+            | set(RENAMED_UPSTREAM.values())
+        )
         # The two tables spell the same mapping differently (tuple-of-pairs
         # vs dict); compare names, not shapes - the shape is each file's own
         # business and the test before this one already pins the wiring.
@@ -172,6 +218,14 @@ class TheTwoTrustLabelsStaySeparate(unittest.TestCase):
                 "the steer for %r names an upstream tool the snapshot does "
                 "not carry - refresh the snapshot, or drop the steer" % name,
             )
+
+    def test_both_spellings_of_a_renamed_tool_are_steered(self):
+        contract_names = {name for name, _note in CONTRACT_STEERS}
+        for old, new in RENAMED_UPSTREAM.items():
+            # `assertEqual(old in names, new in names)` passed when BOTH were
+            # absent, which is the state this test exists to prevent. Assert each.
+            self.assertIn(old, contract_names, "%s lost its steer" % old)
+            self.assertIn(new, contract_names, "%s lost its steer" % new)
 
     def test_the_docs_catalog_covers_the_pinned_surface(self):
         """`docs/catalog.js` is hand-maintained for the docs site. It matched
@@ -238,6 +292,111 @@ class GradingPolicy(unittest.TestCase):
         self.assertGreater(len(report.warnings), 2, report.render())
         self.assertEqual(report.exit_code, 0)
         self.assertTrue(any("failed to enumerate" in f.detail for f in report.warnings))
+
+    def test_extras_are_ungraded_when_no_studio_is_attached(self):
+        """Measured 2026-11-24: an unattached proxy answers with its whole
+        catalog - 49 tools where a default-flag Studio relays 41 - so an extra
+        live tool there may be one this machine's flags hide. Grading it as an
+        upstream addition invites a refresh that pins the unfiltered surface,
+        which is what this rule prevents. A *missing* tool still fails: nothing
+        filters a detached proxy's list, so a drop there is real.
+        """
+
+        def snapshot(*names):
+            return {
+                "tools": [
+                    {
+                        "name": name,
+                        "description_chars": 0,
+                        "required": [],
+                        "properties": {},
+                    }
+                    for name in names
+                ]
+            }
+
+        def wire(*names):
+            return [
+                {"name": n, "description": "", "inputSchema": {"type": "object", "properties": {}}}
+                for n in names
+            ]
+
+        pinned = snapshot("a", "b", "c", "d")
+        attached = compare_snapshot(pinned, wire("a", "b", "c", "d", "hidden_by_flags"))
+        self.assertEqual(sorted(f.kind for f in attached.warnings), ["new"])
+
+        detached = compare_snapshot(
+            pinned, wire("a", "b", "c", "d", "hidden_by_flags"), studio_attached=False
+        )
+        self.assertEqual(detached.exit_code, 0, detached.render())
+        self.assertEqual([f.kind for f in detached.warnings], ["ungraded"])
+        self.assertIn("hidden_by_flags", detached.warnings[0].detail)
+
+        dropped = compare_snapshot(
+            snapshot("a", "b", "c", "d", "e"),
+            wire("a", "b", "c", "d"),
+            studio_attached=False,
+        )
+        self.assertEqual(dropped.exit_code, 1, dropped.render())
+        self.assertIn("missing", {f.kind for f in dropped.failures})
+
+    def test_a_small_pin_does_not_get_the_transient_excuse(self):
+        """Review finding, 2026-11-24: `nearly_empty` keyed on the live count
+        alone, so a two-tool pin graded a single genuine drop as a proxy fault
+        and exited 0. A rename with equal counts hid the same way. The
+        tolerance must not swallow a pin that small.""",
+        def snapshot(*names):
+            return {
+                "tools": [
+                    {
+                        "name": name,
+                        "description_chars": 0,
+                        "required": [],
+                        "properties": {},
+                    }
+                    for name in names
+                ]
+            }
+
+        def wire(*names):
+            return [
+                {"name": n, "description": "", "inputSchema": {"type": "object", "properties": {}}}
+                for n in names
+            ]
+
+        dropped = compare_snapshot(snapshot("foo", "bar"), wire("foo"))
+        self.assertEqual(dropped.exit_code, 1, dropped.render())
+        self.assertIn("missing", {f.kind for f in dropped.failures})
+
+        renamed = compare_snapshot(snapshot("x", "y"), wire("x", "zz"))
+        self.assertEqual(renamed.exit_code, 1, renamed.render())
+
+        empty = compare_snapshot(snapshot("solo"), [])
+        self.assertEqual(empty.exit_code, 0, empty.render())
+
+    def test_a_partial_enumeration_warns_rather_than_failing(self):
+        """A proxy that answers with a handful is the shape the warning is for:
+        three of thirty-eight is not a Studio that dropped thirty-five tools,
+        and the old rule failed it.""",
+        report = self._compare(self.tools[:3])
+        self.assertEqual(report.failures, [], report.render())
+        self.assertEqual(report.exit_code, 0)
+        self.assertTrue(any("unenumerated" in f.detail for f in report.warnings))
+
+    def test_a_populated_list_that_lost_tools_fails(self):
+        """A populated list that shed tools is a surface change. Three or more
+        missing used to be read as "the proxy could not enumerate", so a
+        genuine turnover exited 0 - the one thing this grader exists to catch,
+        reported as a warning. A proxy that cannot enumerate answers empty or
+        nearly empty, not with thirty tools.
+        """
+        live = self.tools[8:] + [
+            {"name": "new_%d" % i, "description": "", "inputSchema": {}}
+            for i in range(12)
+        ]
+        report = self._compare(live)
+        self.assertEqual(report.exit_code, 1, report.render())
+        self.assertIn("missing", {finding.kind for finding in report.failures})
 
     def test_an_empty_live_list_warns_and_does_not_fail(self):
         report = self._compare([])
@@ -323,6 +482,59 @@ class GradingPolicy(unittest.TestCase):
         kinds = {(f.level, f.kind) for f in report.findings}
         self.assertIn(("WARNING", "property-added"), kinds)
         self.assertEqual(report.exit_code, 0)
+
+
+
+
+class TheTwoSurfacesDoNotShareAFile(unittest.TestCase):
+    r"""A live capture is one of two surfaces and must say which.
+
+    Measured 2026-11-24: the same proxy answered 41 tools from a default-flag
+    Studio, 49 from one with this machine's
+    `%LOCALAPPDATA%RobloxClientSettingsClientAppSettings.json` active, and 49
+    again from a proxy with no Studio attached, which relays its whole catalog.
+    A single `--live` output file would silently be one of the three, and the
+    doctor grades the file as if it were Studio's.
+    """
+
+    def test_the_profiles_write_different_files(self):
+        dump_default, snapshot_default = profile_paths("default")
+        dump_overrides, snapshot_overrides = profile_paths("overrides")
+        self.assertNotEqual(snapshot_default, snapshot_overrides)
+        self.assertNotEqual(dump_default, dump_overrides)
+        self.assertEqual(len({dump_default, dump_overrides, snapshot_default, snapshot_overrides}), 4)
+
+    def test_the_default_profile_owns_the_pinned_paths(self):
+        self.assertEqual(profile_paths("default")[1], SNAPSHOT_PATH)
+
+    def test_a_present_override_file_infers_the_overrides_profile(self):
+        self.assertEqual(resolve_profile(None, "present"), "overrides")
+
+    def test_an_absent_override_file_infers_the_default_profile(self):
+        self.assertEqual(resolve_profile(None, "absent"), "default")
+
+    def test_a_profile_that_contradicts_the_machine_is_refused(self):
+        with self.assertRaises(SystemExit):
+            resolve_profile("default", "present")
+        with self.assertRaises(SystemExit):
+            resolve_profile("overrides", "absent")
+
+    def test_an_unknown_state_needs_an_explicit_profile(self):
+        with self.assertRaises(SystemExit):
+            resolve_profile(None, "unknown")
+        self.assertEqual(resolve_profile("default", "unknown"), "default")
+
+    def test_the_overrides_snapshot_says_so_in_its_comment(self):
+        dump = {
+            "captured": "2026-11-23",
+            "source": "test",
+            "overrides": "present",
+            "tools": [{"name": "save_place", "description": "d"}],
+        }
+        comment = build_snapshot(dump)["_comment"]
+        self.assertIn("ClientAppSettings.json ACTIVE", comment)
+        dump["overrides"] = "absent"
+        self.assertNotIn("ACTIVE", build_snapshot(dump)["_comment"])
 
 
 if __name__ == "__main__":

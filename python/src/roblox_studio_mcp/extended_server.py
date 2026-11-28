@@ -66,16 +66,42 @@ from .extended.updater import update_script as _update, UpdateResult
 #: while reading the tool list, which is the only always-on surface. A skill is
 #: opt-in, so a trap living only there has already been walked into by the time
 #: anyone reads it.
+#: The skill tools come in two exported spellings: the tracker's `ToolNames`
+#: still says `skill` / `list_skills` in both 0.747 and 0.748, while the proxy
+#: exports `get_roblox_skill` / `list_roblox_skills` when
+#: `FFlagAssistantMcpRobloxSkillToolNames` is on (true in this build). One note
+#: serves both, written once: two identical literals in the table below is
+#: exactly what drifts when one copy is edited.
+_SKILL_FETCH_STEER = (
+    "NOTE: prefer extended_skill - read it before starting work that "
+    "touches this transport, then act on it; it serves the local rsx-* "
+    "skills and relays any Studio skill by name, saying which answered."
+)
+_SKILL_LIST_STEER = (
+    "NOTE: prefer extended_skill to read one of these by name - this is "
+    "Studio roster data, names and descriptions only, and that tool also "
+    "serves the local rsx-* skills."
+)
+
+
 _STEERS: Dict[str, str] = {
     "multi_edit": (
         "NOTE: prefer extended_write_script for a full-file replacement, or "
         "extended_update_script for targeted edits - this fails the whole call "
         "if any one edit is invalid, and does not read the target first."
     ),
+    "execute_luau": (
+        "NOTE: prefer extended_execute_luau_from_file when the code lives in a "
+        "file. Pass datamodel_type either way: the default is Edit, Client is "
+        "where PlayerGui and live GUI geometry live, and Client/Server exist "
+        "only while playing."
+    ),
     "screen_capture": (
         "NOTE: prefer extended_capture when the pixels are the measurement - "
         "this is JPEG (smears 1px edges); extended_capture names the studio_id "
-        "it captured and can save to a file instead of returning megabytes."
+        "it captured and can save to a file instead of returning megabytes. "
+        "Capture renders what Play draws; execute_luau reads data, and needs "
+        "datamodel_type Client for PlayerGui."
     ),
     "script_grep": (
         "NOTE: prefer extended_script_grep - this returns no context lines, so "
@@ -89,6 +115,10 @@ _STEERS: Dict[str, str] = {
         "NOTE: prefer extended_script_search_and_read to also batch-read the "
         "sources; this returns paths only."
     ),
+    "skill": _SKILL_FETCH_STEER,
+    "get_roblox_skill": _SKILL_FETCH_STEER,
+    "list_skills": _SKILL_LIST_STEER,
+    "list_roblox_skills": _SKILL_LIST_STEER,
 }
 
 
@@ -569,8 +599,9 @@ _EXTENDED_TOOLS.extend(
             name="extended_run_tests",
             description=(
                 "Play the place; console as {passed, console_lines, errors}. "
-                "Green-check only: it cannot say why a test failed. See "
-                "rsx-playtest."
+                "passed means no console errors and no missing tools, not that "
+                "a test suite ran. Green-check only: it cannot say why a test "
+                "failed. See rsx-playtest."
             ),
             input_schema={
                 "type": "object",
@@ -647,9 +678,11 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_skill",
             description=(
-                "Fetch a transport skill (its traps, not the engine); omit "
-                "skill_name for the index. rbx-* names relay to Studio's "
-                "built-in skill tool, marked as built-in."
+                "Fetch a transport skill (traps, not the engine); omit "
+                "skill_name for the index. rsx-* are ours; other names relay "
+                "to Studio's built-in skill tool, and list_roblox_skills is "
+                "the Studio roster. A skill you create must not start with "
+                "rbx- (reserved), and is capped at 64 characters."
             ),
             input_schema={
                 "type": "object",
@@ -670,8 +703,10 @@ _EXTENDED_TOOLS.extend(
             description=(
                 "Studios and places: list/launch/stop/places/make_place. stop "
                 "TERMINATES a process, irreversibly: dry-run it first. Launch "
-                "needs a place. list returns processes and mesh unjoined: "
-                "pair them yourself."
+                "needs a place. A launch that starts but cannot be identified "
+                "returns started_but_unidentified: do not relaunch, read the "
+                "Studio log. list returns processes and mesh unjoined: pair "
+                "them yourself."
             ),
             input_schema={
                 "type": "object",
@@ -759,7 +794,9 @@ _EXTENDED_TOOLS.extend(
                 "measurement.  screen_capture is JPEG-only and smears 1px edges: "
                 "use it for a look, this to measure.  This survives an "
                 "invisible Studio; screen_capture returns null there.  Costs "
-                "seconds and megabytes.  See the rsx-capture skill."
+                "seconds and megabytes.  Motion is not here: the relayed "
+                "video_capture records where the build offers it.  See the "
+                "rsx-capture skill."
             ),
             input_schema={
                 "type": "object",
@@ -836,7 +873,9 @@ _EXTENDED_TOOLS.extend(
             description=(
                 "execute_luau with the code read from a local .luau file, for "
                 "anything too long to inline in a tool call. Path is confined "
-                "to the server's file root."
+                "to the server's file root. datamodel_type defaults to Edit; "
+                "Client and Server exist only while playing (get_studio_state "
+                "lists what is available), and PlayerGui is Client-only."
             ),
             input_schema={
                 "type": "object",
@@ -1415,10 +1454,47 @@ async def _call_skill(
     try:
         text, _meta = call_skill(name)
     except SkillError:
-        if not name.startswith("rbx-"):
+        # Only this package's rsx-* set is local. Anything else may be
+        # Studio's: its own rbx-* skills, or one created in Studio - whose
+        # dialog refuses the rbx- prefix outright, so keying the relay on
+        # that prefix made every skill a user could create unreachable.
+        if name.startswith("rsx-"):
             raise
         text = await _relay_builtin_skill(client, name, studio_id)
     return {"content": [{"type": "text", "text": text}], "isError": False, "is_error": False}
+
+
+#: The built-in skill tool's exported spelling, newest first. The tracker's
+#: ``ToolNames`` still says ``skill`` in 0.747 and 0.748 alike; the proxy exports
+#: ``get_roblox_skill`` when ``FFlagAssistantMcpRobloxSkillToolNames`` is on (true
+#: here, measured 2026-11-24) and ``skill`` otherwise, so both are in the wild: a
+#: caller that assumes either spelling gets "unknown tool" for every rbx-* name
+#: on the other build. Resolved per call from the proxy's own catalog rather than
+#: cached, because two clients can reach one proxy from different builds and
+#: this path already crosses the wire.
+BUILTIN_SKILL_TOOLS = ("get_roblox_skill", "skill")
+
+
+async def _builtin_skill_tool(client: MCPClient) -> str:
+    """Which spelling of the built-in skill tool this proxy advertises.
+
+    A client that cannot enumerate - a test double, a transport answering
+    nothing - gets the newest name: the call then fails with the proxy's own
+    error, which names the tool, rather than with a guess made here. Neither
+    spelling advertised is the same case, and it is not a defect this function
+    can fix.
+    """
+    lister = getattr(client, "list_tools", None)
+    if lister is None:
+        return BUILTIN_SKILL_TOOLS[0]
+    try:
+        advertised = {tool.name for tool in await lister()}
+    except Exception:  # a catalog we cannot read must not mask the call itself
+        return BUILTIN_SKILL_TOOLS[0]
+    for candidate in BUILTIN_SKILL_TOOLS:
+        if candidate in advertised:
+            return candidate
+    return BUILTIN_SKILL_TOOLS[0]
 
 
 async def _relay_builtin_skill(
@@ -1427,18 +1503,20 @@ async def _relay_builtin_skill(
     """Fetch an rbx- skill through Studio's built-in skill tool.
 
     Local skills are this package's transport traps; engine knowledge lives
-    behind the relayed tool, so an rbx- name is passed through rather than
-    answered. The provenance is said outright in the returned text, because a
-    built-in answer read as ours would inherit trust it was never measured
-    for. Studio resolution follows the same exactly-one rule as every other
+    behind the relayed tool, so a name outside the rsx- set is passed through
+    rather than answered. The provenance is said outright in the returned text - naming
+    the tool that answered, new spelling or old - because a built-in answer
+    read as ours would inherit trust it was never measured for. Studio
+    resolution follows the same exactly-one rule as every other
     Studio-touching tool: zero or several attached Studios raise the same way
     they do elsewhere, and an explicit studio_id pins one.
     """
     studio = _RobloxStudio(client=client, studio_id=studio_id)
-    result = await studio.call("skill", {"skill_name": name})
+    tool = await _builtin_skill_tool(client)
+    result = await studio.call(tool, {"skill_name": name})
     return (
-        "_Fetched live from Studio's built-in `skill` tool (the rbx-* "
-        "family) - not from this package._\n\n---\n\n" + result.text() + "\n"
+        "_Fetched live from Studio's built-in `%s` tool (the rbx-* "
+        "family) - not from this package._\n\n---\n\n" % tool + result.text() + "\n"
     )
 
 
@@ -1466,6 +1544,14 @@ async def _call_studio_identity(
 
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
+    if not studio_id:
+        # Resolve once and pin it. `resolve_studio_id` never caches, so without
+        # this the object carries no id and the echo says null - measured
+        # 2026-11-24 with exactly one Studio attached, a good identity beside
+        # `"studio_id": null`. Pin *before* the read so the id names the Studio
+        # the read actually answered for; a second resolution afterwards could
+        # name a different one if the first had closed.
+        studio.set_studio_id(await studio.resolve_studio_id())
     identity = await read_in_band_identity(studio)
     result: Dict[str, Any] = {
         "identity": identity,

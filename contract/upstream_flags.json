@@ -1,0 +1,1524 @@
+{
+  "_comment": "The upstream build-flag surface: what Studio records as this build's flag defaults, for flags whose name mentions assistant or mcp. Trust label: upstream_defaults - Roblox Studio's, not this repo's, and not relayed through the proxy. Source is StudioAppSettings.json, never the local override file ClientAppSettings.json. Values are typed from the flag-name prefix; the settings file stores them all as strings. Two limits: a flag here does not name the tool it gates (only observable by flipping it and diffing tools/list), and the settings file is what Studio records rather than every flag the client reads, so absence is not proof a flag does not exist. Generated file; do not hand-edit. Refresh with `python contract/build_upstream_flags.py --live`.",
+  "trust": "upstream_defaults",
+  "captured": "2026-11-24",
+  "source": "StudioAppSettings.json (build flag defaults, rewritten by Studio on each start); ClientAppSettings.json is the local override file and is not read",
+  "source_modified": "2026-11-24T11:17:23+00:00",
+  "source_total": 27972,
+  "scope": "flags whose name mentions assistant or mcp (case-insensitive)",
+  "flag_count": 378,
+  "flags": {
+    "DFFlagSafetyServiceScreenshotAMCPublish": {
+      "type": "bool",
+      "default": false
+    },
+    "DFFlagStudioOpenCloudMCPUseScopeConfigV2": {
+      "type": "bool",
+      "default": true
+    },
+    "DFFlagStudioUseRobloxTelemetryForAssistantExperimentEvents": {
+      "type": "bool",
+      "default": true
+    },
+    "EnableAssistantScreenCapture2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAddExplainCodetoMCPAssistant": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAnimationGenerationInAssistantBetaFeature2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssetUsePermissionGrantedMeshInvalidateMCPCache": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantACPBatchHistoryReplay": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantACPFixPendingToolCall2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantACPServiceClearSessions": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAcpHistoryCompatibility": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantActivatePluginTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAddNumberInput": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAddPlaceholderProp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAdvertiseStandaloneDataModel": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAllowPlayMode": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenAlwaysShowFades": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenCombinedDragger": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenCustomRigPosing": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenEnableExternalMCP": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenEnablePublishForMCP": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenFixPoseSelect": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenForwardPromptVerbatim": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenMoveKeyframeKeepRoot": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenNewPosing": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenPausePlaybackOnCollapse": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenPausePlaybackOnUnmount": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenPluginGate": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenPoseR15PlusJoints": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenRemoveEditFormPrompt": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenRotationIntentV3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenShowPublishButton": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenSnapToEditedPoses": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenSolveLimbRoots": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenSolveRetargetedPoses": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenTrackMcpPublish": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenTurnOffRetargetingForR15Plus": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAnimationGenUndoRedo": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAskInputExpandableRows": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAskInputFooterResolver": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAskInputRequiredMarkers": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAskInputTool2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAssetSearchCreatorStoreUtm": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAssetSearchDirectInsert": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAssetSearchInsertTool2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAssetTileNamePreview": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAsyncSlashCommands": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAtCommandBarSecurity": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAttachCommonTelemetryFields": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAttachTeamCreateFieldForCAS": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarAutoSetupTool5": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenAccessoriesAfterParent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenAccessoriesFromMeshParts": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenCompactName2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenHumanoidRigDescription": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenPlaceWithoutRotation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenSlashCommand": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantAvatarGenUsageTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBYOKEventQueue": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBYOKNewJsonEncoder": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBackgroundDataModelToolCall2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBetaFeatureSkills": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBridgeInheritStopSource": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBridgeScriptDiff": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantBuildParityUXExp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCapToolResult2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCapsRestrictDataStore2": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantCapturePluginGuiFocusPanel": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCapturePluginGuiTool": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantChatFollowBottomThreshold": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantClaudeErrorResponse": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantClearQuotaOnProviderSwitch": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCloseDropdownsOnWidgetHidden": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantConfirmButtonUpdate": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantConsoleOutputTailFromEnd2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantContextCompaction2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantContextCompactionExp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCopyButton": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMetering3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMeteringLocalBackend": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMeteringLocalBackendExp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMeteringResetPeriod": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMeteringTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantCreditMeteringTelemetry2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDMNetworkIdentity": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDMNetworkingLongUnreachableTimeout": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDedupeAcpSessionListThreads": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDestroySessionMonitorsOnClose": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDisableApplyEditDataModelAvailability": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantDisableBranching": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDisabledReason": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantDynamicToolDescription": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantEditScrubbarPropertyRow": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantEnableRestoreMostRecentThreadForBuildParityUX": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantEnableWebStreamClientInternal": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantEndPlanTurnOnBuild": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExecLuauYieldHint2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExecLuauYieldHintInternal": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExecuteLuaBackground": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExecuteLuauArguments2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExternalInterface": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExternalMCPPluginSettingRedundancy": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExternalMCPRetryOnStartFailure": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantExtraTriggersStandaloneOnly": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantFeedbackView": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantFixPlanModeInAcp2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantFixStartPlayHang": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantFixToolDisappear2": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantForceRemoteServiceForInternal": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantForceTestAutomation2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGameTreeYield": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3DAssetPublishTracking": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3DImagePreviewTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3DTelemetryV2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dAsyncAssetUpload": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dAutoSegmentation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dCancelCompletionTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dImagePreviewRollout": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dInputRequestedOverride": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGen3dRequirePromptToGenerate": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGenerateLayoutCalloutCancel": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGenerateLayoutTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGenerateSceneInputValidation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGenerateSceneMeshGenToggle": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGetConsoleOutputUsesFullLogHistory": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGetPlayStateFromMDI": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGetStudioState": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantGrepSearchKeepEmptyLines": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHarnessSplit4": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHarnessSplitExp": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantHarnessSplitExp2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHideContent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHideSystemReminderContents": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHintImageAsUri2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantHttpGetOnStandaloneDM": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageGenAbortPollOn4xx": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageGenImprovements": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageGenRemoveBackground": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageGenSeed": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageGenUseOpenApiClient": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageSelectionForGen3D": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantImageSelectionWizardModeTextureGen": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantInsertAssetSandboxProceduralModels": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantInsertAssetSandboxScripts": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantInstancePickerSelectModel": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantJobWaitExternalMcp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantJsonEncoder2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantJsonEncoderUseHiddenMetatable": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLLMNotificationGapRecovery": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLogRequestStop": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLogStudioSessionId": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLogThinkingTokens": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLogUnifiedActivitySessionId": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantLuaMaterialGenerator2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMCPProxyAuthRejectedWarn": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMCPVideoCapture": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMarkdownColorFix": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMarkdownPlanMode3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpCapturePerTurn": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpCaptureUpload": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpImageGenShortcut": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpListSkillsTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpListStudiosTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpPinSkillTools": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpRobloxSkillToolNames": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpSkillToolDescriptions": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpStudioIdRouting": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMcpSubmitFeedbackTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMeshGenAutoExpandCollapse": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMeshGenBetaFeature": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantMeshGenCarouselPreview": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMeshGenCombinedAddToPlace": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMeshGenHintImage": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMeshGenRemoveAdminOptions": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMigratePrimitiveGenTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMoveToolButtonsToTheRight": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMoveToolButtonsToTheRightAgain": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMultiEditConfirmation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMultiEditExternalClient": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMultiEditValidateBeforeCreate": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMultipleChatPersistence6": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantMultipleExternalMCPServers": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantNebulaRibbonIcon": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantNewOpenAIAdapter": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantNormalizeStudioToolNames": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantNotificationManager": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantNumberRowPartialInput": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantOmitSlashToolCallDroppedFields": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantOmitSystemMessage": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantOpenCloudInvokeTool2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPerUserSettings": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPersistOnlyForDirtySession": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPlanMode2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPlaytestToolFix": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPrivilegedCodeExecution": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPromptHistoryFromConversation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantPromptModeratedError": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantQuestionAnswerTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantReadFileRejectRangeWithEntireFile": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantRegisterWidgetsThroughTools": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantRemoveWaitForPendingSavesOnDestroy": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantReplaceJobRunWithAsyncArg": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantResetMcpSessionOnPlaceClose": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantResolveHeading": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantResourcePromptBlocks": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantRestoreCameraStateInExec": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantRestoreCameraStateInExecWarn": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantRestoreMostRecentThread": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantRetryMessageLoadWithSmallerLimit": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSavePlaceTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantScreenCaptureSubagent3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantScrollableAskInputForm": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentMeshCleanupWorldWrapper": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentMeshTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentMeshUseSourceMeshCFrame": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentationBridge": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentationPanelScroll": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentationPromptModeSelector": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSegmentationUIFixes": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSendExperimentationInfoGrafana": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSerializeToolConfirmation": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSharedVector3Input": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantShorterCapturePluginGuiDescription": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantShowVersion": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSignalRDisconnect": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSkillImport": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSkillToolNameReplace": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSkillsCloudSync": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSkillsFromPackage": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSlashCommandViaAcp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSlashToolNameAndError": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSplitToolsAndWidgets6": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStandaloneDataModel": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStartMcpServerWithoutUI": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStartStopPlayBusyCheck": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStopIfCanceledNonCompact": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStopParentingScriptsUnderCoreGui": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStripStructuredContentForExternal": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantStudioStateSystemReminder": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSupportReactDevTools": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSyncEventStreamParser": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSyncNotificationServiceEvent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSystemReminderRefactor": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSystemSkillsStateReminder": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTestAutomation2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenAutoSelectView": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenConfirmBeforeInsert": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenMcpPreviewReference": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenMcpQualityAutoView": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenModelSelection": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTextureGenUseSourceMeshCFrame": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantToolCallPayloadTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantToolExistenceRefactor": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantToolNameAlias": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantToolPermissionQuestion": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantToolResultSerialization": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantToolStartForSlash": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantTruncatePrimGenHeader": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUnitTestSubagent4": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantUntitledChatPlaceholder": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseBuilderIcons": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseFoundationTextArea": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseGetEditorSource": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseLLMErrorDetail": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseMarkdownPackage": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseMemoizedContextValues": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseNewCreatorStoreTools": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseNewDMNetworking": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseNewMeshGenTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseNewOpenAPIClients2": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagAssistantUseRemoteServiceExp": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUseToolRequestMeta": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantUserSkills2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantVersionMismatchWarning": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantVideoCaptureTool": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantVirtualInputEnabled": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantWhileSuspended": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantWrapCaption": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagCAP2861AssistantBridgeStandalone": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagCdMcpCommand": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagDeprecateOldAssistant": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagDeprecateOldAssistant2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagDockAssistantRightSide": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableAssistantDeleteSecureSettings": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableAssistantImageUpload": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableAssistantInputImageAttachment2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableAssistantScreenCapture2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableIXPForNewAssistant3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableNewAssistant2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableStudioMCPAuth": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagEnableToolConfirmationforThirdPartyMCP": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagExternalMCPUI": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagFixMCPExplainCodeContext": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagForceAssistantBackgroundDataModelToolCall": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagForceAssistantScreenCaptureSubagent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagForceAssistantStudioStateSystemReminder": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagForceAssistantUnitTestSubagent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagForceNewAssistant3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagLogEventTimestampAssistant": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantAddGenerationIndicator": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantDeduplicateMcpClient": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantExpandBeforeSettings": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantExternalAPIKey4": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantFixSlashCommandToolResult": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantGenericToolContent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantImprovedChips": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantLongRunningToolCalls": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantPlaceID": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantPreloadMaterialVariants": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantRunCodeMaxHeight": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantSecureStorage": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantSlashCommandMenu2": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagMCPAssistantSlashCommandMenu3": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPAssistantTooManyRequestLog": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPCaptureRetention": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPClientCountAsASetting": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPConnectionIndicatorTooltip": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPVideoCapture2": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMCPWebSocketRetryOnStartError": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMarkdownAssistantParity": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagMoveMCPExplainCodetoBuiltins": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagPrettyJsonAssistant": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagSendApplicationFieldFromAssistant": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantApplicationComponent": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantApplicationImageDecodeRefactor": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantApplicationMultiImageFormat": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantBridge": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantCloseTooltip": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagStudioAssistantExperimentationEnabled": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantHandleImageEncodeErrors": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantMcpOriginated5": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantMeshGenTelemetryInLua": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionSaveCancelFrame": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissions8": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsFilter": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsGameIdSub": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsHideNetwork": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsLiveScopes": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsMintTelemetry": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsNetworkAlwaysOn": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsScriptCapabilities": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagStudioAssistantPermissionsUnsavedAllowlist": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsUseVector": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioBuildSealedAssistantLayout": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPCaptureHook": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPListStudiosFanOut": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPProxyToken": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPProxyTokenEnforce": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPReannounceClientOnReconnect": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioMCPTelemetryEnabled": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioRaiseAssistantVisibility": {
+      "type": "bool",
+      "default": false
+    },
+    "FFlagStudioRaiseAssistantVisibilityExp": {
+      "type": "bool",
+      "default": true
+    },
+    "FIntAnimationGenerationInAssistantBetaFeatureRolloutPercent": {
+      "type": "int",
+      "default": 100
+    },
+    "FIntAssistantAutoSaveInterval": {
+      "type": "int",
+      "default": 180
+    },
+    "FIntAssistantPersistenceMessageLoadLimit": {
+      "type": "int",
+      "default": 8
+    },
+    "FIntAssistantPersistenceThreadLoadLimit": {
+      "type": "int",
+      "default": 20
+    },
+    "FIntAssistantPrimitiveGenMaxConcurrentJobs": {
+      "type": "int",
+      "default": 5
+    },
+    "FIntAssistantProcessEventTimeoutMS": {
+      "type": "int",
+      "default": 600000
+    },
+    "FIntAssistantSegmentMeshMaxUserParts": {
+      "type": "int",
+      "default": 5
+    },
+    "FIntAssistantSyntaxHighlightingLimit": {
+      "type": "int",
+      "default": 1800
+    },
+    "FIntMCPAssistantMaxToolCalls": {
+      "type": "int",
+      "default": 100
+    },
+    "FLogAssistantApplication": {
+      "type": "str",
+      "default": "Info"
+    },
+    "FStringAnimationGenerationInAssistantBetaFeatureUrl": {
+      "type": "str",
+      "default": "https://devforum.roblox.com/t/studio-beta-generate-r15-animations-from-a-prompt-plus-optional-r6-motion-rebuilder/4977709"
+    },
+    "FStringAssistantGen3dDefaultModel": {
+      "type": "str",
+      "default": "Assistant/qwen36-35b-a3b-rl-2"
+    },
+    "FStringAssistantJobRunTools": {
+      "type": "str",
+      "default": "generate_procedural_model,generate_mesh,generate_material"
+    },
+    "FStringAssistantMeshGenImageGenModelOverride": {
+      "type": "str",
+      "default": "cube-mesh-image"
+    },
+    "FStringAssistantSkillsAllowlist": {
+      "type": "str",
+      "default": "docs-search: true, scene-analysis: true, device-simulator: true, perf-profiling: true, create-skill: true, unit-test: true, convert-to-streaming:false, process-receipt-misuse: false, instrument-analytics: true, configs-experimentation: true, luau-heap-profiling: false, network-simulator: true, input-action-system: false, open-cloud-usage: true, permissions: true, import-asset: true"
+    },
+    "FStringAssistantTextureGenImageGenModelOverride": {
+      "type": "str",
+      "default": "cube-mesh-image"
+    },
+    "FStringAssistantUnitTestSubagentModel": {
+      "type": "str",
+      "default": "Assistant/glm51-h200"
+    },
+    "FStringMCPAssistantAnthropicModels": {
+      "type": "str",
+      "default": "claude-sonnet-4-6,claude-opus-4-7,claude-haiku-4-5"
+    },
+    "FStringMCPAssistantGeminiModels": {
+      "type": "str",
+      "default": "gemini-3.1-pro-preview,gemini-3-flash-preview,gemini-3.1-flash-lite"
+    },
+    "FStringMCPAssistantOpenAIModels": {
+      "type": "str",
+      "default": "gpt-5.5,gpt-5.4,gpt-5.4-mini"
+    },
+    "FStringMCPAssistantPrimitiveGenServerURL": {
+      "type": "str",
+      "default": "https://apis.roblox.com/cube-generation-gateway/api/v1/primitive-generations"
+    },
+    "FStringRaiseAssistantVisibilityExperimentStartDateUtc": {
+      "type": "str",
+      "default": "2026-08-06"
+    },
+    "FStringStudioAssistantPermissionsAllowListIds": {
+      "type": "str",
+      "default": ""
+    },
+    "FStringStudioAssistantPermissionsDenyListIds": {
+      "type": "str",
+      "default": "universe.places:write,universe.analytics:read,universe.analytics:write,universe.notification-string:read,universe.notification-string:write,marketplace.item:read,marketplace.item:write,marketplace.item:publish,marketplace.item-upload-fee:read,marketplace.item-appeal:read,marketplace.item-appeal:write,thumbnail:read,studio-evaluations:create"
+    }
+  }
+}
