@@ -232,3 +232,44 @@ class UnknownBeatsMissing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InapplicableArgumentsAreRefused(unittest.TestCase):
+    """A declared argument that only one action reads must not be inert elsewhere.
+
+    Measured 2026-10-21: dry_run: true with action=launch was accepted, ignored,
+    and the call launched a real Studio - answering launched: true. The tool
+    told the truth and the caller was misled by a flag whose only job was to
+    make the call safe, so the refusal belongs at the layer that refuses an
+    unknown name.
+    """
+
+    def _call(self, client, arguments):
+        return asyncio.run(es._call_manage_instance(client, arguments))  # noqa: SLF001
+
+    def test_dry_run_is_refused_for_launch(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        with self.assertRaises(ToolError) as caught:
+            self._call(None, {"action": "launch", "place_path": "x.rbxl", "dry_run": True})
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("dry_run applies only to action='stop'", caught.exception.message)
+        self.assertIn("no dry run", caught.exception.message)
+
+    def test_dry_run_is_refused_for_every_other_action(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        for action in ("list", "places", "make_place"):
+            with self.assertRaises(ToolError, msg=action) as caught:
+                self._call(None, {"action": action, "dry_run": True})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_dry_run_on_stop_is_not_what_the_guard_refuses(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        # Action-scoped: with action=stop the next complaint is the missing
+        # studio_id, which proves dry_run passed through the guard.
+        with self.assertRaises(ToolError) as caught:
+            self._call(None, {"action": "stop", "dry_run": True})
+        self.assertIn("studio_id is required", caught.exception.message)
+

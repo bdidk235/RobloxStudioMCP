@@ -360,13 +360,17 @@ Four verifiers (one per review source, model `step-5-preview-free`, live-Studio 
 
 - [x] **CLOSED 2026-11-11 — lives in `AGENTS.md` rule 2, which loads before the task is known.** An edit to a `.py` file needs an MCP server restart** - the process holds the module in memory. The config change restarted it; the code fix did not. Same trap as the stale dist, and it cost a round of "still broken" measurements.
 
-- [ ] **MEASURED 2026-10-21: an argument that only applies to one action is accepted for every action, and the result does not say it was ignored.** `extended_manage_instance`'s `dry_run` is documented as *"For action='stop' only"*, and the code reads it only in the `stop` branch (`extended_server.py:1290`) - but the schema lists it as an ordinary optional argument, so it is accepted for `action=launch` too and is then **inert**. A caller that passes `dry_run: true` with `action=launch` gets a real launch: measured, `launched: true`, `pid: 20520`, a second Studio attached to the mesh. The result was not false - it said `launched: true` and never claimed a dry run - so the *tool* told the truth and the *caller* was wrong; but the argument that was meant to make the call safe was silently dropped, and the call reported success. This is the project's own "a silently ignored parameter produces a plausible wrong answer" class, one level in: the parameter is not unknown, it is **inapplicable**, and nothing says so.
-  Two ways to close it, and the second is cheaper: (a) refuse `dry_run` on an action it does not apply to, in the same place `_reject_unknown_arguments` refuses an unknown one; or (b) echo it back - `"dry_run": true, "dry_run_applied": false` - so the answer says the flag was inert. (a) is stronger (the caller learns before the side effect) and (b) is one line. The surface cost is a schema or description change, so it is the maintainer's call, not a free edit. **What is not in doubt: the argument must not be silently inert.**
+- [x] **DONE 2026-11-28 — `dry_run` is refused on actions it does not apply to.**
+  Measured 2026-10-21: `dry_run: true` with `action=launch` was ignored, and the
+  call launched a real Studio while answering `launched: true`. Now refused at
+  the top of `_call_manage_instance`, action-scoped and schema-free, so the
+  caller learns before the side effect exists. `studio_id` is equally inert
+  there but stays accepted: callers pass it habitually, and `dry_run` promises
+  safety where `studio_id` promises targeting.
 
 ### Housekeeping
 
-- [x] **DONE 2026-10-20 — the throwaway-place lifecycle is exercised live, end to end.** `make_place` writes one `mkstemp` entry (`roblox-studio-*.rbxl`) into the platform temp dir, `action=launch` opens it with `--task EditFile --localPlaceFile`, and `cleanup_throwaway_place` removes it. The whole chain was run on 2026-10-20 to measure the per-instance id (the attached Studio was closed, so an instance of my own was launched for it): `make_place` → `C:\Users\User\AppData\Local\Temp\roblox-studio-0lccqtzr.rbxl`; `action=launch` → pid 20916, `verified: true`, mesh name `roblox-studio-0lccqtzr.rbxl`; `action=stop` with `dry_run: true` first (resolved by the mesh name against the process's own log command line, `would_stop: true`), then the real stop (`stopped: true`); `cleanup_throwaway_place` → **True**, and the file was confirmed gone. The scratch instances the probes left behind were removed in the same session, and `RobloxStudioBeta.exe` was confirmed to have no process left.
-  **The standing obligation is unchanged and is now a stated rule, not a note:** a place made by `make_place` is a *file the caller owns*, and nothing deletes it automatically — the caller deletes it with `cleanup_throwaway_place`, which refuses to remove anything it did not make (not a `roblox-studio-*.rbxl` name, not in the platform temp dir, already gone, or still held open by Studio). The helper's guard is unit-tested (`test_throwaway_cleanup.py`); this entry records that the live path around it works.
+- [x] **DONE 2026-10-20 — the throwaway-place lifecycle is exercised live, end to end.** Full record moved to `docs/EVIDENCE.md`, *The throwaway-place lifecycle, run live*; the standing obligation (the caller deletes what `make_place` made) is unchanged.
 
 ### Active work plan (2026-10-11)
 

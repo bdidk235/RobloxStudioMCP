@@ -1248,6 +1248,21 @@ async def _call_manage_instance(
     from .extended import instance as inst
 
     action = str(arguments.get("action", "list"))
+    # A safety flag that is accepted and then ignored is the worse half of the
+    # silently-dropped-parameter class: the caller passed it *to be safe*, and
+    # the call reports success after doing the thing it was meant to prevent.
+    # Measured 2026-10-21 - dry_run: true with action=launch launched a real
+    # Studio and answered launched: true. Refused here rather than echoed back,
+    # so the caller learns before the side effect exists.
+    if "dry_run" in arguments and action != "stop":
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "dry_run applies only to action='stop'; for action=%r it would be "
+            "ignored, and a safety flag that is ignored is worse than an absent "
+            "one. There is no dry run for %r - inspect first with action='list' "
+            "or action='places'." % (action, action),
+            tool="extended_manage_instance",
+        )
     studio_id: Optional[str] = arguments.get("studio_id")
     # Needed by action=list, which reads the mesh so its rows carry the
     # studio_id that every other tool takes. Unpinned on purpose: this action is
