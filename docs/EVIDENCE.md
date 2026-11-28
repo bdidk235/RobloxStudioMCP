@@ -3374,3 +3374,48 @@ or a `skill`-sized description appearing on a surface that then totals under
 **Measured end to end.** The lifecycle was exercised live on 2026-10-20: `make_place` writes one `mkstemp` entry (`roblox-studio-*.rbxl`) into the platform temp dir, `action=launch` opens it with `--task EditFile --localPlaceFile`, and `cleanup_throwaway_place` removes it. The whole chain was run on 2026-10-20 to measure the per-instance id (the attached Studio was closed, so an instance of my own was launched for it): `make_place` → `C:\Users\User\AppData\Local\Temp\roblox-studio-0lccqtzr.rbxl`; `action=launch` → pid 20916, `verified: true`, mesh name `roblox-studio-0lccqtzr.rbxl`; `action=stop` with `dry_run: true` first (resolved by the mesh name against the process's own log command line, `would_stop: true`), then the real stop (`stopped: true`); `cleanup_throwaway_place` → True, and the file was confirmed gone. The scratch instances the probes left behind were removed in the same session, and `RobloxStudioBeta.exe` was confirmed to have no process left.
 
 **The standing obligation is unchanged and is now a stated rule, not a note:** a place made by `make_place` is a *file the caller owns*, and nothing deletes it automatically — the caller deletes it with `cleanup_throwaway_place`, which refuses to remove anything it did not make (not a `roblox-studio-*.rbxl` name, not in the platform temp dir, already gone, or still held open by Studio). The helper's guard is unit-tested (`test_throwaway_cleanup.py`); this entry records that the live path around it works.
+
+### The 39-tool pin, and the Studio that produced it (2026-11-24, moved from TODO)
+
+Captured from a Studio this session launched with `ClientAppSettings.json`
+moved aside; backup kept, file restored, Studio stopped afterwards. Against
+49 with overrides: ten tools were override-only and are gone (`asset_quality`,
+`capture_plugin_gui`, `list_place`, `list_plugin_actions`, `list_plugin_guis`,
+`open_plugin`, four multi-player), and `video_capture` stayed. The dump
+records `overrides: unknown`, not `absent`, because the capturing shell had no
+`LOCALAPPDATA` - the profile was explicit and the file's absence was checked
+by hand, but the field cannot vouch for it and does not pretend to. That gap
+is now closed for future captures: `--live` writes `profile` into the dump, so
+intent and verifiable state are both recorded (added after review). `docs/catalog.js` gained
+`video_capture` / `get_roblox_skill` / `list_roblox_skills` and lost the two
+dead skill rows; the gate map re-joined to 39 relayed; `doctor` reports
+39 tools, no drift.
+**Corrected in the same pass:** the skill rename is not a `ToolNames` change.
+Both 0.747 and 0.748 carry `skill` / `list_skills`; the proxy exports
+`get_roblox_skill` / `list_roblox_skills` behind
+`FFlagAssistantMcpRobloxSkillToolNames` (true here). An earlier note claimed
+the 0.748 disassembly held the new names - it never did, and that grep had not
+been run.
+
+### The FLog formats were already read (2026-11-28, moved from TODO)
+
+**The open item was stale: this parser already reads all four FLog shapes.**
+Measured by feeding one PID line - `Constructing UIThreadNotifier for process
+'16240'` - to `parse_identity` in each prefix shape:
+
+| shape | line prefix | `classify_line` | `pid` |
+|---|---|---|---|
+| type 4 | `2024-04-13T01:10:24.830Z,0.830709,6c08,6 [FLog::Output]` | `type4` | 16240 |
+| type 1 | `1712972981.05664,7fb4,6 [FLog::Output]` | `type1` | 16240 |
+| type 2 | `1712972981.05664,7fb4,6` (no channel marker) | `type2` | 16240 |
+| type 3 | `0.499384 6c08:` | `type3` | 16240 |
+
+**The negative lookahead was never the cause**, and it is left in place. Types 2
+and 3 lost the PID because `_PID_RE` required a literal `UIThreadNotifier]`
+before the message, so a line without the channel marker could not match; the
+fix went there. `format_report` still separates "this log has no PID" from
+"this log is in a format I do not read", which is the distinction the item
+existed to protect. Coverage: `python/tests/test_logid_formats.py`.
+
+**Settles against:** a shape in that table that `parse_identity` reads as
+`pid: None`, or a fifth FLog prefix this module classifies as unrecognised.
