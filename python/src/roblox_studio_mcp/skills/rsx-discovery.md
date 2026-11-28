@@ -72,9 +72,9 @@ for why it is not a substitute for the `-task StartServer` route.
 
 ## Prefer the shipped skills to re-deriving this
 
-Roblox ships these through the relayed `skill` tool, and they are far more
+Roblox ships these through the relayed `get_roblox_skill` tool, and they are far more
 complete than anything reconstructed by hand. The set is Studio's and grows
-(`list_skills` returns the current list); the ones that matter most here:
+(`list_roblox_skills` returns the current list); the ones that matter most here:
 
 - `rbx-debug` - debugger, `OnStopped`, structured variable inspection
 - `rbx-device-simulator-lua` - device profiles, orientation, layout
@@ -242,7 +242,7 @@ answer rather than a missing one:
 
 ## Reflect last, and only for what a lookup cannot answer
 
-Roblox's own `rbx-docs-search` skill — the relayed `skill` tool, no plugin —
+Roblox's own `rbx-docs-search` skill — the relayed `get_roblox_skill` tool, no plugin —
 documents the API surface, and `rbx-scene-analysis` answers most questions about
 what is *in* the tree. Consult those **before** writing a probe.
 

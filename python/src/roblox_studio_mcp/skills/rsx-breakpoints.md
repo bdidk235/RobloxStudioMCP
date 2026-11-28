@@ -13,7 +13,7 @@ A play session must be live, because `AddBreakpoint` targets `ServerScriptServic
 Read that first, because it is the most common wrong turn available here.
 
 This tool is **logpoints only** — they print a line and keep going. Roblox's own
-`rbx-debug` skill, fetched through the relayed `skill` tool, does the other half:
+`rbx-debug` skill, fetched through the relayed `get_roblox_skill` tool, does the other half:
 halting breakpoints, `OnStopped`, and thread inspection. That work cannot be
 driven from a synchronous tool call here, because a non-continuing breakpoint
 halts the very scheduler that would return the result (measured below: a 120

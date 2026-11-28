@@ -74,11 +74,12 @@ _FIX_PROXY_HANDSHAKE = (
     "       that nothing else is holding its stdio pipes."
 )
 _FIX_STUDIO = (
-    "FIX    Roblox Studio is not reachable. Open Roblox Studio with a place\n"
-    "       loaded, and enable the MCP plugin (Studio's MCP server toggle -\n"
-    "       the plugin must be on for the proxy to see an instance). With\n"
-    "       Studio already open, toggling the plugin off and on re-registers\n"
-    "       it; then re-run this doctor."
+    "FIX    Roblox Studio is not reachable *from this proxy connection*. A\n"
+    "       fresh connection can see zero instances while another client has\n"
+    "       one attached, so re-run after a Studio restart before concluding\n"
+    "       Studio is closed. Otherwise: open Studio with a place loaded and\n"
+    "       enable the MCP plugin; with Studio already open, toggling the\n"
+    "       plugin off and on re-registers it, then re-run."
 )
 _FIX_UPSTREAM = (
     "FIX    the live upstream surface does not match the pinned snapshot. A\n"
@@ -230,6 +231,7 @@ async def _check(report: _Report, timeout: float, snapshot_path: Optional[str]) 
         report.line()
         report.line("3. Studio reachability")
         studio = RobloxStudio(client=client, studio_id=None)
+        failed = False
         try:
             studios = await studio.list_studios()
         except Exception as exc:  # noqa: BLE001 - quoted, with the fix named
@@ -237,13 +239,23 @@ async def _check(report: _Report, timeout: float, snapshot_path: Optional[str]) 
                 "list_roblox_studios failed: %s" % exc,
                 _FIX_STUDIO,
             )
-            return report.failures
-        if not studios:
+            studios, failed = [], True
+        if not studios and not failed:
+            # A fresh proxy can report zero instances while a session's server
+            # has one attached - observed 2026-11-24: this doctor saw none while
+            # the session listed one, and the same doctor saw it again after a
+            # Studio relaunch. The cause was not established, so the message
+            # names the observation and not a theory. Either way this is a FAIL
+            # for tool use and NOT a reason to skip step 4, which grades the
+            # list step 2 already fetched.
             report.fail(
-                "the proxy reports no Studio instances", _FIX_STUDIO
+                "the proxy reports no Studio instances - a fresh connection can "
+                "see none while another client has one attached; re-run after a "
+                "Studio restart rather than concluding Studio is closed",
+                _FIX_STUDIO,
             )
-            return report.failures
-        report.ok("%d Studio instance(s) connected" % len(studios))
+        elif studios:
+            report.ok("%d Studio instance(s) connected" % len(studios))
         for row in studios:
             name = row.get("name") or row.get("reported_name") or "?"
             sid = row.get("id") or row.get("studio_id") or "?"
@@ -257,7 +269,10 @@ async def _check(report: _Report, timeout: float, snapshot_path: Optional[str]) 
         # ------------------------------------------------------------ step 4
         report.line()
         report.line("4. Upstream snapshot (%s)" % TRUST_UPSTREAM)
-        _check_upstream(report, tools, snapshot_path)
+        # Whether a Studio is attached decides what an extra live tool can mean,
+        # so step 3's answer is part of this grade: with no Studio the proxy
+        # relays its whole catalog and the extras are ungradable, not new.
+        _check_upstream(report, tools, snapshot_path, studio_attached=bool(studios))
     finally:
         await client.close()
 
@@ -294,7 +309,10 @@ def _check_extended_contract(report: _Report) -> None:
 
 
 def _check_upstream(
-    report: _Report, live_tools: Sequence[Any], snapshot_path: Optional[str]
+    report: _Report,
+    live_tools: Sequence[Any],
+    snapshot_path: Optional[str],
+    studio_attached: bool = True,
 ) -> None:
     if snapshot_path is None:
         report.note(
@@ -308,7 +326,7 @@ def _check_upstream(
         report.warn("could not read %s: %s" % (snapshot_path, exc))
         return
     verdict: UpstreamReport = compare_snapshot(
-        snapshot, [t.to_dict() for t in live_tools]
+        snapshot, [t.to_dict() for t in live_tools], studio_attached=studio_attached
     )
     captured = snapshot.get("captured") or "unknown date"
     if verdict.ok:

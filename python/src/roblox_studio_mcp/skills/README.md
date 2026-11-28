@@ -7,7 +7,7 @@ no `skill_name` for the index, or with a name to fetch one.
 
 **Transport traps only.** These skills exist for the things that go wrong in
 *this* MCP and nowhere else. If a fact is about the Roblox engine, Roblox
-already documents it better through the relayed `skill` tool, so duplicating it
+already documents it better through the relayed skill tool (`get_roblox_skill`), so duplicating it
 here is waste.
 
 | skill | covers |
@@ -26,10 +26,11 @@ two apart is what stops an engine fact and a transport fact being confused.
 ## The other family, and how to route
 
 **Two skill systems, one entry point for reads.** `extended_skill` serves the
-table above, and relays an `rbx-*` name to Studio's built-in `skill` tool,
-marking the answer as built-in. The relayed `skill` tool serves Roblox's set
+table above, and relays an `rbx-*` name to Studio's built-in skill tool,
+marking the answer as built-in. That tool (`get_roblox_skill` where `FFlagAssistantMcpRobloxSkillToolNames`
+is on, `skill` where it is not) serves Roblox's set
 directly, and those are the ones to consult for anything about the engine.
-Only the relayed `skill` refuses the other's names: asking it for an `rsx-*`
+Only the relayed skill tool refuses the other's names: asking it for an `rsx-*`
 name gets you a near-miss suggestion at best, not the document.
 
 **No plugin is involved in either.** `extended_*` is not a Studio plugin — it is

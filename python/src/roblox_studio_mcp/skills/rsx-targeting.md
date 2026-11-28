@@ -49,6 +49,14 @@ question, and the two have different fixes.
 there is no Server DataModel, and asking for one fails with "Server datamodel is
 not available in Edit mode".
 
+Live UI is reachable the same way: `PlayerGui`, `LocalPlayer` and live
+`AbsolutePosition`/`AbsoluteSize` exist in the **Client** DataModel during a play
+session, not in Edit. (Studio's own `rbx-device-simulator-lua` skill says
+`execute_luau` "cannot access PlayerGui" in Play - dated 2026-11-23, it is
+describing the default `Edit` target, and the skill is Roblox's, so it cannot be
+corrected from here.) Reading values is Client; looking at pixels is
+`extended_capture`.
+
 The mesh row carries only `id` and `name`, so turning a `studio_id` into a PID
 needs a second record: Python resolves role and place from the Studio log's
 command line (see below).

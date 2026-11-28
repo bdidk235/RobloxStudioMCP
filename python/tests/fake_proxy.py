@@ -19,6 +19,12 @@ so every arm of the doctor's story is exercised without a live Studio:
     (a failure).
 ``no-studio``
     A healthy proxy that cannot see Studio - the MCP-toggle-off symptom.
+``no-studio-extra``
+    The same, with the tool list a detached proxy really returns: the pinned
+    surface plus the tools a default-flag Studio hides. Measured 2026-11-24 -
+    49 live against a 41-tool pin. Those extras must be reported as ungraded,
+    never as "upstream added a tool", because the refresh the doctor invites
+    would pin the unfiltered catalog.
 ``mute``
     Exits without speaking: the handshake-failure arm.
 
@@ -145,7 +151,14 @@ def serve(mode):
         elif method == "ping":
             _result(ident, {})
         elif method == "tools/list":
-            listed = _drifted_tools(tools) if mode == "drift" else tools
+            if mode == "drift":
+                listed = _drifted_tools(tools)
+            elif mode == "no-studio-extra":
+                # The proxy with no Studio attached relays its whole catalog:
+                # everything pinned, plus tools a default-flag Studio hides.
+                listed = [dict(NEW_TOOL)] + tools
+            else:
+                listed = tools
             _result(ident, {"tools": listed})
         elif method == "tools/call":
             name = (message.get("params") or {}).get("name")
@@ -153,6 +166,20 @@ def serve(mode):
                 if mode == "no-studio":
                     _tool_content_error(
                         ident, name, "Unable to reach Roblox Studio"
+                    )
+                elif mode in ("empty-studio", "no-studio-extra"):
+                    # A *successful* empty answer, which is the other way step 3
+                    # fails and the one nothing covered: the doctor must still
+                    # run step 4 and must report exactly one diagnosis.
+                    _result(
+                        ident,
+                        {
+                            "content": [
+                                {"type": "text", "text": json.dumps({"studios": []})}
+                            ],
+                            "isError": False,
+                            "is_error": False,
+                        },
                     )
                 else:
                     _result(

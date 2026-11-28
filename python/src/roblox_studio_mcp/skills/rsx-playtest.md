@@ -290,7 +290,7 @@ consequences worth stating:
   `stack trace` or `exception`. It does not mean assertions passed.
 
 For anything else, authoring TestEZ specs or reading **why** a test failed, use
-Roblox's `rbx-unit-test` skill through the relayed `skill` tool. That one knows
+Roblox's `rbx-unit-test` skill through the relayed `get_roblox_skill` tool. That one knows
 the spec conventions and how to interpret a failure; this one cannot, because it
 only sees console lines.
 

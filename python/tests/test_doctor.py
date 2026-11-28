@@ -93,6 +93,45 @@ class DoctorFailureArmsNameTheFix(unittest.TestCase):
         self.assertIn("MCP plugin", out)
         self.assertIn("Studio is not reachable", out)
 
+    def test_an_empty_studio_list_still_grades_and_says_why(self):
+        """The other empty path: the tool *succeeds* and returns no instances.
+
+        Found by review, 2026-11-24: only the error path was covered, so an early
+        return restored in that branch would have gone unnoticed.
+        """
+        code, out = _run_doctor(mode="empty-studio")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no Studio instances", out)
+        self.assertIn("4. Upstream snapshot", out)
+        self.assertEqual(out.count("FIX    Roblox Studio is not reachable"), 1, out)
+
+    def test_the_upstream_grade_runs_even_with_no_studio_attached(self):
+        """Step 4 grades the list step 2 already fetched, so a Studio this
+        proxy cannot see must not switch the check off - that is exactly the
+        state while another MCP client holds the Studio, which is when the
+        surface check is most useful.
+        """
+        code, out = _run_doctor(mode="no-studio")
+        self.assertEqual(code, 1, out)
+        self.assertIn("4. Upstream snapshot", out)
+        self.assertNotIn("0 Studio instance(s) connected", out)
+        # Exactly one Studio diagnosis, whichever way the list came back empty.
+        self.assertEqual(out.count("FIX    Roblox Studio is not reachable"), 1, out)
+
+    def test_extras_with_no_studio_are_ungraded_not_upstream_additions(self):
+        """Measured 2026-11-24: with no Studio attached the proxy relays its
+        whole catalog - 49 tools against the 41 a default-flag Studio relays.
+        The doctor's "new" warning says to refresh the snapshot, and refreshing
+        in that state pins the unfiltered catalog as the default surface. So
+        the extras are reported once, as ungraded.
+        """
+        code, out = _run_doctor(mode="no-studio-extra")
+        self.assertEqual(code, 1, out)  # step 3 still fails: no Studio
+        self.assertIn("ungraded", out)
+        self.assertIn("brand_new_upstream_tool", out)
+        self.assertIn("not gradable without a Studio", out)
+        self.assertNotIn("refresh the snapshot to record it", out)
+
     def test_upstream_drift_fails_with_the_refresh_named(self):
         code, out = _run_doctor(mode="drift")
         self.assertEqual(code, 1, out)
