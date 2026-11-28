@@ -151,6 +151,24 @@ class SnapshotIsPinned(unittest.TestCase):
         self.assertEqual(self.snapshot.get("tool_count"), len(names))
         self.assertEqual(len(names), len(set(names)), "duplicate tool names")
 
+    def test_the_snapshot_records_the_description_total_it_will_be_graded_on(self):
+        """Relayed text is Studio's, so no cap here governs it - but the total
+        has to be a recorded number, because the one item that keeps being
+        re-measured by hand is how much of a session's budget it takes.
+
+        2026-11-11: 38 tools, 38,535 chars, nearly a quarter of it `skill`.
+        2026-11-28: 41 tools, 33,695 chars - the surface grew and the text
+        shrank, because `skill` (9,948) became `get_roblox_skill` (345) plus
+        `list_roblox_skills` (2,842). A hand-maintained figure would have been
+        wrong in the obvious direction the week after it was written.
+        """
+        tools = self.snapshot.get("tools") or []
+        self.assertEqual(
+            self.snapshot.get("description_chars_total"),
+            sum(t["description_chars"] for t in tools),
+        )
+        self.assertGreater(self.snapshot["description_chars_total"], 0)
+
     def test_every_pinned_tool_carries_a_comparable_shape(self):
         for tool in self.snapshot.get("tools") or []:
             self.assertIn("description_chars", tool)

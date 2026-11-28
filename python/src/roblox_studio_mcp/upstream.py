@@ -154,6 +154,12 @@ def build_snapshot(dump: Mapping[str, Any]) -> Dict[str, Any]:
         "overrides": str(dump.get("overrides") or "unknown"),
         **({"profile": str(dump["profile"])} if dump.get("profile") else {}),
         "tool_count": len(tools),
+        # Summed, because the cap in this repo governs *our own* extended tool
+        # descriptions and this surface is Studio's. Nothing enforces a ceiling
+        # here; recording the number is what makes the growth a reading rather
+        # than a recollection - `skill` alone was 9,948 chars before it was
+        # replaced (2026-11-11), and one tool can carry a session's budget.
+        "description_chars_total": sum(t["description_chars"] for t in tools),
         "tools": tools,
     }
     if proxy:
@@ -331,8 +337,10 @@ def compare_snapshot(
                     WARNING,
                     "new",
                     name,
-                    "live but not pinned - upstream added a tool. Nothing here "
-                    "breaks; refresh the snapshot to record it.",
+                    "live but not pinned - upstream added a tool, or this "
+                    "machine's ClientAppSettings.json is active. Nothing here "
+                    "breaks; refresh the snapshot only from a default-flag "
+                    "Studio.",
                 )
             )
     elif extra:

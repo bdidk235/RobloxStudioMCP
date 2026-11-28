@@ -3315,3 +3315,56 @@ and `.../mcp-open-cloud.md`, read from `raw.githubusercontent.com/Roblox/creator
 
 **Settles against:** a `mcp.md` revision that drops those rows, or a `screen_capture`
 schema that grows video parameters.
+
+### The relayed text shrank while the surface grew (2026-11-28)
+
+The open item has been re-measured by hand four times. It now has a recorded
+number instead.
+
+| capture | tools | description chars | source |
+|---|---|---|---|
+| 2026-10-11 | 30 | 25,798 | `684cb16` |
+| 2026-10-20 | 28 | 26,809 | `a1eb317` |
+| 2026-11-05 | 35 | 34,933 | `e0b5d10` |
+| 2026-11-11 | 38 | 38,535 | `cbed7c6` |
+| 2026-11-28 | 41 | 33,695 | `ac9862e` |
+
+**The last row runs against the item's own premise.** Three more tools, and
+4,840 fewer characters: `skill` (9,948) and `list_skills` (169) became
+`get_roblox_skill` (345) and `list_roblox_skills` (2,842) - the rename moved the
+embedded roster out of the fetch tool. Net -10,117 removed, +4,660 added
+(`list_roblox_skills` 2,842, `video_capture` 911, `get_roblox_skill` 345,
+`open_plugin` 324, `list_plugin_actions` 238), and retained tools grew 617, for
+38,535 - 10,117 + 4,660 + 617 = 33,695.
+
+So "upstream text grows" is not a trend, it is a risk with a shape: **one tool
+can carry a session's budget** (`skill` was 26% of the whole surface at
+2026-11-11) and the largest entries move for reasons that have nothing to do
+with tool count. No cap in this repo governs it - the 4,200 limit covers this
+package's own extended descriptions - so the number is recorded rather than
+enforced: `contract/upstream_tools.json` now carries
+`description_chars_total`, and the doctor prints it beside "no drift".
+
+**The deny-list side, measured the same day.** Six of the seven names in this
+client's `ROBLOX_STUDIO_MCP_DISABLED_TOOLS` are still on the default surface
+(`generate_texture`, `generate_mesh`, `segment_mesh`, `generate_material`,
+`subagent`, `upload_image`), so what this session pays is **35 tools, 30,961
+chars**, not 41/33,695. `generate_texture` still advertises its `model`
+parameter while deny-listed.
+
+Two corrections to the TODO entry: `capture_plugin_gui` is not "gone upstream" -
+it is absent from the *default* surface and present with this machine's overrides
+(gate `FFlagAssistantListPluginGuisTool`), which is why the 49-tool override
+capture lists it; and the deny-list entry for it is therefore moot for the pin,
+not for every surface.
+
+One limit the same run exposed, and it is the unattached trap one state over:
+with a Studio attached **and this machine's override file active**, the proxy
+answers 49 and the doctor grades the eight extras as `new` - it cannot read the
+flag file, so it cannot tell an override-only tool from an upstream addition. The
+warning now says so and points at a default-flag capture, because refreshing from
+an overridden surface is how the pin would become one box's flags.
+
+**Settles against:** a capture whose total falls while its tool count also falls,
+or a `skill`-sized description appearing on a surface that then totals under
+30,000.

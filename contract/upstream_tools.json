@@ -6,6 +6,7 @@
   "overrides": "absent",
   "profile": "default",
   "tool_count": 41,
+  "description_chars_total": 33695,
   "tools": [
     {
       "name": "auto_setup_avatar",

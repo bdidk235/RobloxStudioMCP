@@ -330,9 +330,16 @@ def _check_upstream(
     )
     captured = snapshot.get("captured") or "unknown date"
     if verdict.ok:
+        # The description total is reported, not graded: the cap in this repo
+        # covers our own extended tools, and this text is Studio's.
         report.ok(
-            "%d tools, no drift against the snapshot captured %s"
-            % (verdict.checked, captured)
+            "%d tools, %s description chars, no drift against the snapshot "
+            "captured %s"
+            % (
+                verdict.checked,
+                "{:,}".format(int(snapshot.get("description_chars_total") or 0)),
+                captured,
+            )
         )
         return
     for finding in verdict.failures + verdict.warnings:

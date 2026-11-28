@@ -62,8 +62,11 @@ class DoctorSuccessArm(unittest.TestCase):
         # Both trust labels appear, separately.
         self.assertIn("proxied_upstream", out)
         self.assertIn("extended", out)
-        # Step 4 compares against the checked-in snapshot and finds no drift.
+        # Step 4 compares against the checked-in snapshot and finds no drift,
+        # and reports the relayed description total: that text is Studio's, so
+        # nothing here caps it and the number is the only handle on its cost.
         self.assertIn("no drift", out)
+        self.assertRegex(out, r"\d{1,3}(,\d{3})* description chars")
 
     def test_the_extended_contract_line_is_reported(self):
         _code, out = _run_doctor(mode="ok")
