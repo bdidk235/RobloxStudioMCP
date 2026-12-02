@@ -3416,3 +3416,68 @@ existed to protect. Coverage: `python/tests/test_logid_formats.py`.
 
 **Settles against:** a shape in that table that `parse_identity` reads as
 `pid: None`, or a fifth FLog prefix this module classifies as unrecognised.
+
+
+### A live proxy run, driven from Python (2026-12-02)
+
+Run from the Linux side with no MCP client in the path: a fresh venv,
+`python -m roblox_studio_mcp.extended_server` over stdin/stdout, JSON-RPC
+written by hand. That is the shape CONTRIBUTING asks for - a result that
+depends on a client configuration is not a measurement of this code.
+
+| check | answer |
+|---|---|
+| `initialize` | `RobloxStudio 1.0.0`, protocol `2024-11-05` |
+| `tools/list` | **66 tools = 49 relayed + 17 extended** |
+| `extended_studio_identity`, no Studio | `NO_STUDIO`, "No Roblox Studio instances are connected..." |
+| `extended_manage_instance` `action=launch, dry_run=true` | refused, `INVALID_ARGUMENT`: "dry_run applies only to action='stop'..." |
+| `extended_manage_instance` `action=list` | `processes: []`, `mesh: []` - no Studio, and it says so |
+
+The 49 is the whole-catalog number such an install relays, not the pin's 41 -
+the difference is what the ungraded rule exists for, and `doctor` graded it
+that way: **8 ungraded** in one note, plus `subagent`'s new optional
+`context` parameter as a warning, and exit 1 only because no Studio was
+attached, which is the documented detached behaviour.
+
+**The doctor's description total was the pinned number, printed only on the
+clean arm.** Against this live proxy the pinned figure was the only one it ever
+showed, so the one thing the number exists for - growth - could not be seen. It
+now reports `<live> description chars live (<pinned> pinned)` when the surface
+is clean, and a `relayed description total` note when it has drifted.
+
+**Settles against:** re-running the same two commands at this commit and getting
+a different tool count with the same override file, or the doctor printing no
+live figure on either arm.
+
+### The URI failure is graded, not guessed (2026-12-02, moved from TODO)
+
+`os.startfile` raised one `OSError` for two situations whose recoveries are
+opposite: a scheme with no handler registered ("install Studio") and a handler
+whose executable has since been deleted ("repair the handler"). The second is
+checkable, so it is checked instead of guessed.
+
+| registry says | code | what the message names |
+|---|---|---|
+| no command value | `NOT_FOUND` | install or repair Studio |
+| command, its executable missing | `LAUNCH_FAILED` | repair the handler, quoting the command |
+| command, executable present, or unreadable | `UNKNOWN` | nothing invented; the OS words and the probe's findings travel with it |
+
+The read is the default value of
+`HKEY_CLASSES_ROOT\<scheme>\shell\open\command`, the merged machine-plus-user
+view Explorer itself resolves. `registered` is tri-state so **"could not read
+the registry" never renders as "not registered"**: an access-denied key must not
+send a caller off to reinstall Studio.
+
+An unquoted command is split at its first `%`-placeholder, because an unquoted
+path containing spaces cannot be recovered by any whitespace split; a quoted one
+ends at the closing quote.
+
+**Not verified on Windows.** Every case is a fixture: `os.startfile`, the
+registry read and the platform predicate are faked on Linux, so the
+classification and the command parsing are exercised and a real registry
+answering the same shape is not. Coverage:
+`python/tests/test_platform_open_uri.py`.
+
+**Settles against:** a Windows run where a registered, present handler produces
+one of the two graded codes, or where a real `roblox-studio:` command string is
+parsed to the wrong executable.

@@ -335,7 +335,13 @@ Four verifiers (one per review source, model `step-5-preview-free`, live-Studio 
 
 ### Launch routes fail at different layers (measured by renaming the exe)
 
-- [ ] **`os.startfile`'s "Application not found" still conflates two causes.** *Protocol not registered* and *registered but pointing at a missing file* need opposite recoveries ("install Studio" vs "repair the handler"), and the second is checkable — resolve the registry command and test the path. Not fixed: it needs a registry read, which is Windows-only and not yet a platform primitive.
+- [x] **DONE 2026-12-02 — `os.startfile`'s one error is split into its two causes.** A registry read
+  (`platform.uri_handler`) resolves the scheme's registered command and tests
+  the executable it names, so *unregistered* is `NOT_FOUND` ("install Studio") and
+  *registered but missing* is `LAUNCH_FAILED` ("repair the handler"); anything the
+  registry does not explain stays `UNKNOWN` with the probe's findings attached.
+  Detail, and the limit that it has not run on Windows: `docs/EVIDENCE.md`, *The URI
+  failure is graded, not guessed*.
 
 ### Session operations
 
