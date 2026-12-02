@@ -3,6 +3,11 @@ name: CI
 on:
   push:
   pull_request:
+  # Manual trigger, because a push does not always produce a run - measured
+  # 2026-12-02, where a push to main created no workflow run at all and the
+  # only honest way to test the pushed tree was another commit. Re-running a
+  # run that exists is "Re-run jobs"; this covers the case where none exists.
+  workflow_dispatch:
 
 # One job: Python unit tests on Windows and macOS.
 # No Studio needed anywhere here (fakes throughout). Live-Studio
