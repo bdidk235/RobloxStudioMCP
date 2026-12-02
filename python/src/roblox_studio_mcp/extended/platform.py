@@ -80,9 +80,21 @@ import re
 import signal
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, TypedDict
 
-from .errors import CAPABILITY_DENIED, ToolError
+from .errors import (
+    CAPABILITY_DENIED,
+    LAUNCH_FAILED,
+    NOT_FOUND,
+    ToolError,
+    UNKNOWN,
+    describe,
+)
+
+try:  # Windows-only module; the import probe is the platform check
+    import winreg  # type: ignore[import-not-found]  # ty: ignore[unresolved-import]
+except ImportError:  # every caller checks is_windows() first
+    winreg = None  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
 
 MESH_PORT = 13469
 
@@ -300,6 +312,107 @@ def studio_exe() -> Optional[str]:
 # Launching
 # --------------------------------------------------------------------------- #
 
+#: Windows' per-scheme registration key. `HKEY_CLASSES_ROOT` is the merged
+#: machine-plus-user view, which is what Explorer itself resolves.
+URI_COMMAND_KEY = r"%s\shell\open\command"
+
+
+class UriHandler(TypedDict):
+    """What the registry says about one URI scheme's handler.
+
+    `registered` is tri-state on purpose. `True` means a command value
+    exists, `False` means the key or its default value is absent, and `None`
+    means the registry could not be read at all - so "cannot tell" never renders
+    as "not registered", which would send a caller off to reinstall Studio over
+    an access-denied error.
+
+    `exe_exists` is `None` when no executable could be read out of the
+    command, for the same reason.
+    """
+
+    registered: Optional[bool]
+    command: Optional[str]
+    exe: Optional[str]
+    exe_exists: Optional[bool]
+
+
+def _command_exe(command: str) -> Optional[str]:
+    r"""The executable at the head of a shell command, or None if unreadable.
+
+    Three shapes are registered in the wild, and one of them cannot be split on
+    whitespace:
+
+    * `"C:\path with space\Studio.exe" "%1"` - quoted, so the head
+      ends at the closing quote. Unambiguous.
+    * `C:\path with space\Studio.exe %1` - unquoted *and* containing
+      spaces, so no split on whitespace recovers the path. The `%1`
+      placeholder is what saves it: Windows substitutes it, so everything
+      before it is the program.
+    * `C:\path\Studio.exe` - no placeholder, so the whole string is
+      the program.
+    """
+    text = command.strip()
+    if not text:
+        return None
+    if text.startswith('"'):
+        end = text.find('"', 1)
+        return text[1:end] if end != -1 else None
+    head = text.split("%", 1)[0].strip()
+    return head or None
+
+
+def _registry() -> Any:
+    """The Windows registry module, or None off Windows.
+
+    Typed as Any on purpose: winreg does not exist on the platforms this gate
+    runs on, so a checked attribute access cannot resolve there, and three
+    suppressions would describe the checker host rather than this code. The
+    contract is stated once, in uri_handler.
+    """
+    return winreg
+
+
+def uri_handler(scheme: str) -> UriHandler:
+    """Resolve a URI scheme's registered handler. Read-only, never raising.
+
+    This primitive exists because `os.startfile` reports **one** error for two
+    situations whose fixes are opposite: a scheme with no handler registered at
+    all ("install Studio") and a handler whose executable has since been deleted
+    ("repair the handler"). The second is checkable - resolve the registered
+    command and test the path - so it is checked rather than guessed at.
+
+    Never raises. The caller is already handling a failure, and a diagnostic
+    that throws is worse than one that answers "could not tell": an unreadable
+    registry returns `registered: None` rather than an unregistered verdict.
+    """
+    unknown: UriHandler = {
+        "registered": None, "command": None, "exe": None, "exe_exists": None,
+    }
+    registry = _registry()
+    if registry is None or not is_windows():
+        return unknown
+    try:
+        with registry.OpenKey(
+            registry.HKEY_CLASSES_ROOT, URI_COMMAND_KEY % scheme
+        ) as handle:
+            command, _kind = registry.QueryValueEx(handle, "")
+    except FileNotFoundError:
+        # No key, or no default value: this is the "nothing is registered" case,
+        # and it is a real answer rather than a failed probe.
+        return {"registered": False, "command": None, "exe": None,
+                "exe_exists": None}
+    except OSError:
+        return unknown
+    text = str(command).strip()
+    exe = _command_exe(text)
+    return {
+        "registered": True,
+        "command": text,
+        "exe": exe,
+        "exe_exists": os.path.isfile(exe) if exe else None,
+    }
+
+
 def open_uri(uri: str) -> None:
     """Hand a protocol URI to the desktop's registered handler.
 
@@ -319,6 +432,14 @@ def open_uri(uri: str) -> None:
     Not a claim that the scheme is *absent* on macOS, only that it is unevidenced,
     and an unevidenced route is not offered. Launch a place by file with
     :func:`studio_exe`, which works on both platforms and needs no scheme.
+
+    **On Windows the failure is graded, not passed through bare.** Measured:
+    ``os.startfile`` raised one OSError for both a scheme with no handler and a
+    handler pointing at a deleted executable, and a caller had no way to tell
+    which. :func:`uri_handler` answers it - unregistered is ``NOT_FOUND``
+    ("install"), registered-but-missing is ``LAUNCH_FAILED`` ("repair"), and
+    anything the registry does not explain stays ``UNKNOWN`` with the probe's
+    findings attached rather than being forced into one of them.
     """
     if not is_windows():
         raise ToolError(
@@ -328,7 +449,67 @@ def open_uri(uri: str) -> None:
             "place by file instead: %s --task EditFile --localPlaceFile <path>"
             % studio_exe(),
         )
-    os.startfile(uri)  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]  # noqa: S606
+    scheme = uri.split(":", 1)[0]
+    try:
+        os.startfile(uri)  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]  # noqa: S606
+        return
+    except OSError as exc:
+        handler = uri_handler(scheme)
+        if handler["registered"] is False:
+            raise ToolError(
+                NOT_FOUND,
+                "nothing is registered to open %s: URIs - "
+                "HKEY_CLASSES_ROOT\\%s\\shell\\open\\command has no entry - so "
+                "the launch never started. This is the install case, not a "
+                "broken handler: install or repair Roblox Studio, or launch the "
+                "place by file: %s --task EditFile --localPlaceFile <path>"
+                % (scheme, scheme, studio_exe() or "RobloxStudioBeta.exe"),
+                scheme=scheme,
+                registered=False,
+            ) from exc
+        if handler["registered"] and handler["exe_exists"] is False:
+            raise ToolError(
+                LAUNCH_FAILED,
+                "the %s: scheme is registered, but its handler points at %r, "
+                "which does not exist, so the launch never started. Registered "
+                "command: %s. This is the repair case, not a missing install: "
+                "point the scheme at a real executable (reinstall Studio, or "
+                "reset the default app for the scheme), or launch the place by "
+                "file: %s --task EditFile --localPlaceFile <path>"
+                % (
+                    scheme,
+                    handler["exe"],
+                    handler["command"],
+                    studio_exe() or "RobloxStudioBeta.exe",
+                ),
+                scheme=scheme,
+                registered=True,
+                command=handler["command"],
+                exe=handler["exe"],
+            ) from exc
+        # Registered and its executable is present, or the registry could not
+        # be read. Neither case licenses a guess: the OS message is kept and the
+        # probe's findings are attached so the caller can see what was checked.
+        raise ToolError(
+            UNKNOWN,
+            "handing %s to its registered handler failed: %s. The registry probe "
+            "reported registered=%s, exe=%s, exe_exists=%s, command=%s - so this "
+            "is neither 'nothing is installed' nor 'the handler points at a "
+            "missing file', and it is not guessed at."
+            % (
+                scheme,
+                exc,
+                describe(handler["registered"]),
+                describe(handler["exe"]),
+                describe(handler["exe_exists"]),
+                describe(handler["command"]),
+            ),
+            scheme=scheme,
+            registered=handler["registered"],
+            exe=handler["exe"],
+            exe_exists=handler["exe_exists"],
+            command=handler["command"],
+        ) from exc
 
 
 
