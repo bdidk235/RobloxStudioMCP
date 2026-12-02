@@ -300,6 +300,22 @@ class GradingPolicy(unittest.TestCase):
         self.assertIn(("FAIL", "missing", self.first), kinds)
         self.assertEqual(report.exit_code, 1)
 
+    def test_the_report_carries_the_live_description_total(self):
+        """The doctor prints this beside the snapshot's total, so growth is a
+        reading rather than a recollection. Until 2026-12-02 it printed the
+        *pinned* number alone, which by construction cannot show growth - the
+        one thing the number is for."""
+        live = [{"name": "a", "description": "x" * 7, "inputSchema": {}}]
+        pinned = {
+            "tools": [
+                {"name": "a", "description_chars": 3, "required": [], "properties": {}}
+            ]
+        }
+        report = compare_snapshot(pinned, live)
+        self.assertEqual(report.live_chars, 7)
+        # Independent of whether the comparison is clean.
+        self.assertEqual(compare_snapshot({"tools": []}, live).live_chars, 7)
+
     def test_a_mass_disappearance_only_warns(self):
         """A proxy that failed to enumerate reports nothing, or nearly
         nothing. Reddening CI on that teaches people to ignore the check, so

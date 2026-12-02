@@ -210,6 +210,10 @@ class UpstreamReport:
     findings: List[Finding] = field(default_factory=list)
     checked: int = 0
     live_count: int = 0
+    #: Total description characters the *live* surface carried, so a caller can
+    #: put it beside the snapshot's total. Reported, never graded: the cap in
+    #: this repo covers its own extended tools, and this text is Studio's.
+    live_chars: int = 0
 
     @property
     def failures(self) -> List[Finding]:
@@ -289,7 +293,11 @@ def compare_snapshot(
     """
     pinned = {str(t["name"]): t for t in (snapshot.get("tools") or [])}
     live = {str(normalise_tool(t)["name"]): normalise_tool(t) for t in live_tools}
-    report = UpstreamReport(checked=len(pinned), live_count=len(live))
+    report = UpstreamReport(
+        checked=len(pinned),
+        live_count=len(live),
+        live_chars=sum(int(t.get("description_chars") or 0) for t in live.values()),
+    )
 
     missing = sorted(set(pinned) - set(live))
     # An empty answer is always "the proxy never warmed", whatever the pin's

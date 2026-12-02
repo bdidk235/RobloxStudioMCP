@@ -329,19 +329,24 @@ def _check_upstream(
         snapshot, [t.to_dict() for t in live_tools], studio_attached=studio_attached
     )
     captured = snapshot.get("captured") or "unknown date"
+    pinned_chars = "{:,}".format(int(snapshot.get("description_chars_total") or 0))
     if verdict.ok:
-        # The description total is reported, not graded: the cap in this repo
-        # covers our own extended tools, and this text is Studio's.
+        # Live and pinned on one line, because the point of the number is the
+        # difference between them. The snapshot's total alone reports history,
+        # which is what this line used to do - measured 2026-12-02 against a
+        # live proxy, where the pinned figure was the only one printed.
         report.ok(
-            "%d tools, %s description chars, no drift against the snapshot "
-            "captured %s"
-            % (
-                verdict.checked,
-                "{:,}".format(int(snapshot.get("description_chars_total") or 0)),
-                captured,
-            )
+            "%d tools, %s description chars live (%s pinned), no drift against "
+            "the snapshot captured %s"
+            % (verdict.checked, "{:,}".format(verdict.live_chars), pinned_chars, captured)
         )
         return
+    # A drifting surface is exactly when cost matters - a new tool is new text -
+    # so the total is reported on this arm too rather than only when clean.
+    report.note(
+        "relayed description total: %s chars live, %s pinned"
+        % ("{:,}".format(verdict.live_chars), pinned_chars)
+    )
     for finding in verdict.failures + verdict.warnings:
         text = "%s %s: %s" % (finding.kind, finding.name, finding.detail)
         if finding.level == "FAIL":

@@ -66,7 +66,7 @@ class DoctorSuccessArm(unittest.TestCase):
         # and reports the relayed description total: that text is Studio's, so
         # nothing here caps it and the number is the only handle on its cost.
         self.assertIn("no drift", out)
-        self.assertRegex(out, r"\d{1,3}(,\d{3})* description chars")
+        self.assertRegex(out, r"\d[\d,]* description chars live \(\d[\d,]* pinned\)")
 
     def test_the_extended_contract_line_is_reported(self):
         _code, out = _run_doctor(mode="ok")
@@ -74,6 +74,15 @@ class DoctorSuccessArm(unittest.TestCase):
 
 
 class DoctorFailureArmsNameTheFix(unittest.TestCase):
+    def test_a_drifting_surface_still_reports_the_description_total(self):
+        """New tools are new text, so the arm where the surface moved is the
+        arm where the cost matters. This line used to be printed only on the
+        clean arm, which is where it can be least informative."""
+        code, out = _run_doctor(mode="no-studio-extra")
+        self.assertEqual(code, 1, out)
+        self.assertIn("relayed description total:", out)
+        self.assertRegex(out, r"[\d,]+ chars live, [\d,]+ pinned")
+
     def test_proxy_not_on_path(self):
         code, out = _run_doctor(
             command=os.path.join(_ROOT, "definitely-not-a-proxy-xyz"),
