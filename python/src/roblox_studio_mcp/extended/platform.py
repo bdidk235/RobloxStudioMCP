@@ -162,6 +162,36 @@ def is_macos() -> bool:
     return not is_windows()
 
 
+def is_wsl() -> bool:
+    """Whether this is WSL, where Studio runs on the other side of interop.
+
+    Not a third platform so much as a correction: these primitives read a
+    *Windows* process and socket table, and Linux's is a different machine's.
+    WSL is detected so those reads go through ``powershell.exe`` instead of
+    being handed ``ps``/``lsof`` output - measured 2026-12-02, when a
+    ``cmd.exe start`` launcher carrying the Studio command line was reported as
+    the Studio itself, with the right role and place file and a dead pid.
+    """
+    if is_windows() or not sys.platform.startswith("linux"):
+        return False
+    if os.environ.get("WSL_INTEROP") or os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/version", "r", encoding="utf-8", errors="replace") as handle:
+            return "microsoft" in handle.read().lower()
+    except OSError:
+        return False
+
+
+def _powershell_exe() -> str:
+    """The PowerShell name that resolves on this host.
+
+    Windows has ``powershell``; WSL puts ``powershell.exe`` on PATH and not
+    the bare name. One helper so every PowerShell call crosses the same way.
+    """
+    return "powershell.exe" if is_wsl() else "powershell"
+
+
 def home() -> str:
     return os.path.expanduser("~")
 
@@ -606,7 +636,7 @@ def request_exit(pid: int) -> str:
 
 def _powershell(script: str, timeout: float = 30.0) -> str:
     proc = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script],
         capture_output=True, text=True, timeout=timeout,
     )
     return proc.stdout or ""
@@ -862,6 +892,22 @@ def _process_rows_native() -> Optional[List[Dict[str, Any]]]:
     return rows
 
 
+def _cim_process_rows(data: Any) -> List[Dict[str, Any]]:
+    """Map a ``Get-CimInstance Win32_Process`` payload to the normalised rows."""
+    if data is None:
+        return []
+    rows = data if isinstance(data, list) else [data]
+    return [
+        {
+            "pid": int(row.get("ProcessId", 0) or 0),
+            # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
+            "created": str(row.get("CreationDate") or ""),
+            "command_line": row.get("CommandLine") or "",
+        }
+        for row in rows
+    ]
+
+
 def process_rows() -> List[Dict[str, Any]]:
     """Every running Studio instance, normalised.
 
@@ -872,28 +918,29 @@ def process_rows() -> List[Dict[str, Any]]:
     place, which is a wrong answer rather than a missing one.
     macOS: ``ps -axo``, which needs no privilege and starts far faster than
     PowerShell does.
+    WSL: the Windows table through interop - the shell query below, because the
+    native read has no PEB to walk here. ``ps`` is never consulted from WSL; its
+    rows are Linux processes and a WSL launcher's command line carries the
+    Studio binary's name.
     """
-    if is_windows():
-        native = _process_rows_native()
-        if native is not None:
-            return native
-        data = _powershell_json(
-            "Get-CimInstance Win32_Process -Filter \"Name='%s'\" | "
-            "Select-Object ProcessId,CreationDate,CommandLine | ConvertTo-Json -Compress"
-            % STUDIO_BINARY_WINDOWS
+    if is_windows() or is_wsl():
+        # The native read is Windows-only: it walks Toolhelp and each process's
+        # PEB. From WSL there is no Windows process to walk, so the CIM query
+        # goes over interop instead - the same query, the same rows, one
+        # powershell.exe spawn. What must NOT happen is the ps branch below:
+        # it would parse Linux processes and match any command line mentioning
+        # the Studio binary, including the launcher WSL just started.
+        if is_windows():
+            native = _process_rows_native()
+            if native is not None:
+                return native
+        return _cim_process_rows(
+            _powershell_json(
+                "Get-CimInstance Win32_Process -Filter \"Name='%s'\" | "
+                "Select-Object ProcessId,CreationDate,CommandLine | "
+                "ConvertTo-Json -Compress" % STUDIO_BINARY_WINDOWS
+            )
         )
-        if data is None:
-            return []
-        rows = data if isinstance(data, list) else [data]
-        return [
-            {
-                "pid": int(row.get("ProcessId", 0) or 0),
-                # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
-                "created": str(row.get("CreationDate") or ""),
-                "command_line": row.get("CommandLine") or "",
-            }
-            for row in rows
-        ]
 
     proc = subprocess.run(
         ["ps", "-axo", "pid=,lstart=,command="],
@@ -1118,7 +1165,10 @@ def _mesh_holders_shell(port: int) -> Set[int]:
     because that is the only way a silent ctypes regression gets caught.
     """
     holders: Set[int] = set()
-    if is_windows():
+    # WSL reads the Windows socket table for the same reason it reads the
+    # Windows process table: the mesh belongs to the Studio on that side, and
+    # lsof here would answer about Linux sockets - a different machine's table.
+    if is_windows() or is_wsl():
         data = _powershell_json(
             "Get-NetTCPConnection -RemotePort %d -ErrorAction SilentlyContinue | "
             "Where-Object { $_.State -eq 'Established' } | "
@@ -1147,8 +1197,13 @@ def _mesh_holders_shell(port: int) -> Set[int]:
 
 
 def pid_alive(pid: int) -> bool:
-    """Whether a pid is still running."""
-    if is_windows():
+    """Whether a pid is still running.
+
+    On WSL the pid names a Windows process - ``os.kill`` here would answer
+    about the Linux table and could find an unrelated process holding that
+    number, which is worse than saying nothing.
+    """
+    if is_windows() or is_wsl():
         return _pid_alive_windows(pid)
     try:
         os.kill(int(pid), 0)

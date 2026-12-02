@@ -345,6 +345,14 @@ Four verifiers (one per review source, model `step-5-preview-free`, live-Studio 
 
 ### Session operations
 
+- [x] **DONE 2026-12-02 — from WSL the host-side tables are Windows', not Linux'.**
+  `manage_instance action=list` reported the `cmd.exe start` launcher as the Studio (right
+  role and place, dead pid, `attached_to_mesh: false`) because `is_windows()` is false there
+  and `ps` rows were matched by command line - a `stop` resolved from that list would kill the
+  launcher. `is_wsl()` now routes the process, socket and liveness reads through
+  `powershell.exe`; `ps`/`lsof` are never consulted from WSL. Detail and falsifier:
+  `docs/EVIDENCE.md`, *WSL is not macOS*.
+
 - [x] **CLOSED 2026-11-11 — lives in `AGENTS.md` rule 2, which loads before the task is known.** An edit to a `.py` file needs an MCP server restart** - the process holds the module in memory. The config change restarted it; the code fix did not. Same trap as the stale dist, and it cost a round of "still broken" measurements.
 
 - [x] **DONE 2026-11-28 — `dry_run` is refused on actions it does not apply to.**

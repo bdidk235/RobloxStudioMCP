@@ -3481,3 +3481,52 @@ answering the same shape is not. Coverage:
 **Settles against:** a Windows run where a registered, present handler produces
 one of the two graded codes, or where a real `roblox-studio:` command string is
 parsed to the wrong executable.
+
+### WSL is not macOS: a live launch from this shell (2026-12-02)
+
+Launched a Studio of my own from WSL and drove it with the shipped server over
+stdio - no MCP client in the path:
+
+    cmd.exe /c start "" "<...>\RobloxStudioBeta.exe" --task EditFile
+      --localPlaceFile "C:\Users\User\AppData\Local\Temp\launch-probe.rbxl"
+
+A fresh proxy saw it at once, and every check answered:
+
+| check | answer |
+|---|---|
+| `extended_list_studios` | 1 instance, `studio_id c431112e-...`, `debug_id 0_201531`, registered, `id_changed: false` |
+| `extended_studio_identity` | the debug id plus its `studio_id` echo, datamodel `Edit` |
+| `execute_luau` with `return 1 + 1` | `2` |
+| `manage_instance(action=launch, dry_run=true)` | refused `INVALID_ARGUMENT`, before any side effect |
+| `tools/list` | 66 = 49 relayed + 17 extended |
+
+**But `manage_instance action=list` answered wrong.** It reported pid
+**74825**, role `edit`, place `launch-probe.rbxl`, `attached_to_mesh:
+false`. Windows had exactly one Studio - **13352** - and it *was* attached
+(established to port 13469). 74825 was the WSL launcher itself:
+
+    /init /mnt/c/Windows/System32/cmd.exe /c start ...\RobloxStudioBeta.exe --task EditFile ...
+
+From WSL `is_windows()` is false, so `process_rows` took the macOS
+`ps` branch, and `parse_ps_row` matches any command line that mentions
+the Studio binary. Every field of the row is plausible, which is what makes it
+dangerous: a `stop` resolved from that list targets the launcher, not the
+Studio.
+
+Fixed the same day. `is_wsl()` detects the host, and the process, socket
+and liveness reads go through `powershell.exe` - the same queries Windows
+uses - so `ps` and `lsof` are never consulted from WSL. After the fix
+the same call returned `[13352]` and `attached: [13352]`, matching the
+OS.
+
+**The launch call hung, and that was already written down.** `cmd.exe /c
+start` does not return while the launched process lives: the call sat past its
+timeout and was backgrounded, while the Studio was up and answering. The
+`windows-interop` skill records this shape for a Windows GUI ("must not inherit
+the shell's stdout"); the cost here was not loading the skill before launching,
+not an unknown trap. It now names `cmd.exe /c start` explicitly.
+
+**Settles against:** on WSL, `action=list` naming a pid that
+`Get-CimInstance Win32_Process` does not return, an `attached_to_mesh`
+that disagrees with `Get-NetTCPConnection -RemotePort 13469`, or any
+`ps` row being consulted at all.
