@@ -47,19 +47,26 @@ class Detection(unittest.TestCase):
     def test_the_interop_variable_is_enough(self):
         with mock.patch.object(platform, "is_windows", return_value=False), \
                 mock.patch.dict(os.environ, {"WSL_INTEROP": "/run/WSL/1_interop"}):
-            self.assertTrue(platform.is_wsl())
+            self.assertTrue(platform.is_wsl(host_platform="linux"))
 
     def test_the_kernel_string_is_the_fallback(self):
         with mock.patch.object(platform, "is_windows", return_value=False), \
                 mock.patch.dict(os.environ, {}, clear=True), \
                 mock.patch("builtins.open", mock.mock_open(read_data="Linux version 6.6.87.2-microsoft-standard-WSL2")):
-            self.assertTrue(platform.is_wsl())
+            self.assertTrue(platform.is_wsl(host_platform="linux"))
 
     def test_a_plain_linux_kernel_is_not_wsl(self):
         with mock.patch.object(platform, "is_windows", return_value=False), \
                 mock.patch.dict(os.environ, {}, clear=True), \
                 mock.patch("builtins.open", mock.mock_open(read_data="Linux version 6.8.0-generic")):
-            self.assertFalse(platform.is_wsl())
+            self.assertFalse(platform.is_wsl(host_platform="linux"))
+
+    def test_a_darwin_host_is_never_wsl(self):
+        """The reason the guard exists: macOS also lacks a Windows table, and
+        the ps branch is the right one there - it parses macOS rows."""
+        with mock.patch.object(platform, "is_windows", return_value=False), \
+                mock.patch.dict(os.environ, {"WSL_INTEROP": "/run/WSL/1_interop"}):
+            self.assertFalse(platform.is_wsl(host_platform="darwin"))
 
     def test_the_powershell_name_crosses_the_boundary(self):
         with mock.patch.object(platform, "is_wsl", return_value=True):

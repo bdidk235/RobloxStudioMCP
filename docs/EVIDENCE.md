@@ -3484,7 +3484,7 @@ parsed to the wrong executable.
 
 ### WSL is not macOS: a live launch from this shell (2026-12-02)
 
-Launched a Studio of my own from WSL and drove it with the shipped server over
+Launched a Studio of my own and drove it with the shipped server over
 stdio - no MCP client in the path:
 
     cmd.exe /c start "" "<...>\RobloxStudioBeta.exe" --task EditFile
@@ -3513,6 +3513,11 @@ the Studio binary. Every field of the row is plausible, which is what makes it
 dangerous: a `stop` resolved from that list targets the launcher, not the
 Studio.
 
+**Which platform, corrected.** This run hosted the server with Linux
+python and is kept for the WSL finding only; the supported mode is the
+Windows server, measured in the section below. The `is_wsl()` routing
+this produced is a fallback for in-process Linux use, not the intended path.
+
 Fixed the same day. `is_wsl()` detects the host, and the process, socket
 and liveness reads go through `powershell.exe` - the same queries Windows
 uses - so `ps` and `lsof` are never consulted from WSL. After the fix
@@ -3530,3 +3535,41 @@ not an unknown trap. It now names `cmd.exe /c start` explicitly.
 `Get-CimInstance Win32_Process` does not return, an `attached_to_mesh`
 that disagrees with `Get-NetTCPConnection -RemotePort 13469`, or any
 `ps` row being consulted at all.
+
+### The intended mode is a Windows server, and it found two defects (2026-12-02)
+
+The client is meant to host the *server* on Windows - what
+`opencode.json` wires: `Python312\python.exe -m
+roblox_studio_mcp.extended_server` with a Windows `PYTHONPATH`, reached from
+WSL by a shim. The Linux-python runs earlier the same day were the wrong
+platform to measure on; the WSL routing added for them is a fallback, not the
+supported mode.
+
+Run properly - Windows python driving a Windows server - against a Studio
+launched by this session, with another Studio also attached:
+
+| check | answer |
+|---|---|
+| `list_roblox_studios` | two instances; the bare-launched one and `launch-probe2.rbxl` |
+| `extended_studio_identity` `studio_id=08b5316e-...` | `debug_id 0_201288`, datamodel `Edit` |
+| `execute_luau` `return game:GetDebugId()`, same id | `0_201288` - the two agree, so targeting picked the right instance |
+| `manage_instance action=list` | both pids, `attached_to_mesh: true` for each |
+| `dry_run` on `launch` | refused `INVALID_ARGUMENT` |
+
+Two defects came out of it:
+
+**The ty gate ran the wrong binary.** `_ty_bin` probed
+`<dirname(sys.executable)>/ty`, and Windows ships `ty.exe`, so the probe
+always missed the venv's pinned ty and fell through to `PATH` - which held
+an unpinned 0.0.115. The gate then reported rule-rename warnings as if the
+source had changed, while claiming to run the pin. Now resolved with
+`shutil.which("ty", path=dirname(sys.executable))`, so the interpreter's own
+scripts directory wins on both platforms.
+
+**A place came back as `launch-probe2.rbxl `** - trailing space, from an
+unquoted Windows command line. `_path_after` stripped the value's left edge
+only; it now strips both, so a parsed place can equal the mesh's name.
+
+**Settles against:** on Windows, `_ty_bin()` naming a binary outside the
+running interpreter's scripts directory, or `place_from_command_line`
+returning a value with whitespace at either end.

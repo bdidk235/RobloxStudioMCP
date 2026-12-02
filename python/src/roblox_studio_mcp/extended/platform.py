@@ -162,7 +162,7 @@ def is_macos() -> bool:
     return not is_windows()
 
 
-def is_wsl() -> bool:
+def is_wsl(host_platform: Optional[str] = None) -> bool:
     """Whether this is WSL, where Studio runs on the other side of interop.
 
     Not a third platform so much as a correction: these primitives read a
@@ -171,8 +171,15 @@ def is_wsl() -> bool:
     being handed ``ps``/``lsof`` output - measured 2026-12-02, when a
     ``cmd.exe start`` launcher carrying the Studio command line was reported as
     the Studio itself, with the right role and place file and a dead pid.
+
+    ``host_platform`` overrides ``sys.platform`` so the logic can be exercised
+    on any host, the same reason :func:`parse_ps_row` takes fixture input: a
+    branch that can only run where it was written cannot be verified anywhere
+    else, and CI runs this on Windows and macOS.
     """
-    if is_windows() or not sys.platform.startswith("linux"):
+    if is_windows():
+        return False
+    if not (host_platform if host_platform is not None else sys.platform).startswith("linux"):
         return False
     if os.environ.get("WSL_INTEROP") or os.environ.get("WSL_DISTRO_NAME"):
         return True

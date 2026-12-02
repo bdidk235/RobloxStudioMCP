@@ -354,6 +354,23 @@ class PathsWithSpaces(unittest.TestCase):
             r"C:\Users\User\My Places\Baseplate-1.rbxl",
         )
 
+    def test_a_trailing_space_after_the_value_is_not_part_of_it(self):
+        """Measured 2026-12-02 on a real Windows command line: the value came
+        back as "launch-probe2.rbxl ", so it could never equal the mesh name."""
+        args = (
+            '"C:\\Roblox\\RobloxStudioBeta.exe" --task EditFile '
+            '--localPlaceFile C:\\Temp\\launch-probe2.rbxl '
+        )
+        self.assertEqual(
+            logid._path_after(args, "--localPlaceFile"),
+            "C:\\Temp\\launch-probe2.rbxl",
+        )
+
+    def test_a_quoted_value_with_trailing_space_is_stripped_too(self):
+        args = '--localPlaceFile "C:\\a dir\\p.rbxl"  '
+        self.assertEqual(
+            logid._path_after(args, "--localPlaceFile"), "C:\\a dir\\p.rbxl")
+
     def test_a_missing_flag_is_none_not_an_error(self):
         self.assertIsNone(logid._path_after("-task EditFile", "--localPlaceFile"))
 

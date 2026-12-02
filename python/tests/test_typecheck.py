@@ -48,6 +48,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from typing import Optional
 
 # Three dirnames: this file is python/tests/test_typecheck.py, so two would stop
@@ -84,9 +85,18 @@ def _ty_bin() -> str:
     `subprocess` inherits `PATH`, not the interpreter's directory, so passing
     the bare name reintroduces the miss the probe just fixed: found, then
     `FileNotFoundError` at exec. Resolve once, use everywhere.
+
+    **The interpreter's directory is searched through `shutil.which`, not by
+    joining `ty` onto it.** On Windows the console script is `ty.exe`, so a
+    literal `<Scripts>/ty` never exists and the fallback silently picked
+    whatever `ty` came first on `PATH` - measured 2026-12-02, where the gate
+    ran an unpinned ty 0.0.115 against the pinned 0.0.85 in the venv and
+    reported rule-rename warnings as if the source had changed. A gate that
+    runs a different checker than the one it names is reporting on the wrong
+    tool.
     """
-    here = os.path.join(os.path.dirname(sys.executable), "ty")
-    if os.path.isfile(here):
+    here = shutil.which("ty", path=os.path.dirname(sys.executable))
+    if here:
         return here
     found = shutil.which("ty")
     assert found is not None, "ty passed the probe but is not on PATH"
@@ -101,8 +111,7 @@ def _has_ty() -> bool:
     # to the running interpreter first. That miss cost a full silent skip -
     # every gate test skipped, suite still green - which is exactly the failure
     # this gate exists to prevent.
-    here = os.path.join(os.path.dirname(sys.executable), "ty")
-    if os.path.isfile(here):
+    if shutil.which("ty", path=os.path.dirname(sys.executable)):
         return True
     return shutil.which("ty") is not None
 
@@ -124,6 +133,36 @@ def _require_checker() -> str:
         )
     return checker
 
+
+class CheckerResolution(unittest.TestCase):
+    """Which binary a checker name resolves to - on Windows too.
+
+    Measured 2026-12-02: the gate ran a global ty 0.0.115 while claiming the
+    venv's pinned 0.0.85, because the interpreter's directory was probed as
+    `<Scripts>/ty` and Windows ships `ty.exe`. The fallback then took whatever
+    `PATH` offered first, so a pinned gate reported on an unpinned tool.
+    """
+
+    def test_the_interpreters_directory_wins(self):
+        sentinel = os.path.join('interp', 'ty.exe')
+
+        def which(name, path=None):
+            return sentinel if path == os.path.dirname(sys.executable) else None
+
+        with mock.patch.object(shutil, 'which', side_effect=which):
+            self.assertEqual(_ty_bin(), sentinel)
+
+    def test_path_is_the_fallback_only(self):
+        def which(name, path=None):
+            return None if path is not None else 'from-path'
+
+        with mock.patch.object(shutil, 'which', side_effect=which):
+            self.assertEqual(_ty_bin(), 'from-path')
+
+    def test_a_missing_checker_is_an_assertion_not_a_silent_path_lookup(self):
+        with mock.patch.object(shutil, 'which', return_value=None):
+            with self.assertRaises(AssertionError):
+                _ty_bin()
 
 class TypeCheckGate(unittest.TestCase):
     maxDiff = None

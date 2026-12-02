@@ -487,11 +487,14 @@ def _path_after(args: str, flag: str) -> Optional[str]:
         return None
     if rest.startswith('"'):
         closing = rest.find('"', 1)
-        if closing > 0:
-            return rest[1:closing]
-        return rest[1:]
+        return (rest[1:closing] if closing > 0 else rest[1:]).strip()
     following = _NEXT_FLAG_RE.search(rest)
-    return rest[:following.start()] if following else rest
+    # Stripped at the end, not only at the start: an unquoted Windows command
+    # line often carries a trailing space after the value, and it arrives here
+    # verbatim - measured 2026-12-02, where a place came back as
+    # "launch-probe2.rbxl " and would never equal the mesh's own name.
+    value = rest[:following.start()] if following else rest
+    return value.strip()
 #: The URI route, with the universe id that actually fetches. ``universeId:0`` is
 #: what File > New does and what this project now sends; the id is still required
 #: as a key, because dropping it left the Studio with no place open.
