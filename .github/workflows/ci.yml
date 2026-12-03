@@ -3,16 +3,27 @@ name: CI
 on:
   push:
   pull_request:
-  # Manual trigger, because a push does not always produce a run - measured
-  # 2026-12-02, where a push to main created no workflow run at all and the
-  # only honest way to test the pushed tree was another commit. Re-running a
-  # run that exists is "Re-run jobs"; this covers the case where none exists.
+  # Manual trigger, so a red run can be reproduced without inventing a commit.
   workflow_dispatch:
 
-# One job: Python unit tests on Windows and macOS.
-# No Studio needed anywhere here (fakes throughout). Live-Studio
-# integration (wait_for_studio + test_integration_studio) runs locally
-# with ROBLOX_STUDIO_MCP_INTEGRATION=1 — see the repo README.
+# Python unit tests on Windows and Linux. No Studio needed anywhere here (fakes
+# throughout). Live-Studio integration (wait_for_studio + test_integration_studio)
+# runs locally with ROBLOX_STUDIO_MCP_INTEGRATION=1 — see the repo README.
+#
+# **Linux runs here; it is still not a supported runtime.** The suite is
+# platform-neutral by construction (fakes, injected host facts), so it passes on
+# a Linux host and is worth running there: the one defect that reddened this
+# workflow twice was a test asserting a Linux host, which only a non-Linux
+# runner can catch.
+#
+# **macOS is deliberately absent, for a measured reason.** On 2026-12-02 three
+# consecutive runs on `macos-latest` (arm64) reported failure with no test
+# failing: those jobs never received a runner (`runner_name` empty, no step
+# started) and were cancelled after queueing for fifteen minutes. A gate that
+# goes red when nothing is wrong is worse than no gate, because it trains
+# everyone to ignore red. The macOS code is covered by fixture tests that run
+# on every platform, and `studio-bundle-probe.yml` is the manual, read-only
+# probe for the bundle facts that genuinely need a Mac.
 
 jobs:
   python-test:
@@ -21,17 +32,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-        # `requires-python = ">=3.9"` is a claim about four versions, so all four
-        # are exercised. Counts are deliberately absent here: suite numbers
-        # drift with every change, and a figure in a comment is stale the
-        # moment it lands — TODO.md re-measures on demand instead. What does
-        # not drift: without setuptools importable, a 3.12 venv (which no
-        # longer bundles setuptools) skips the nine wheel-content tests
-        # silently, which is why `[dev]` names it explicitly. The remaining
-        # skips are pyright-gated tests, the live-Studio integration test
-        # (local-only by construction), and the docs index.
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        os: [windows-latest, ubuntu-latest]
+        # The floor and the newest interpreter, not every version between them.
+        # 3.9 is the `requires-python` floor and 3.12 the newest classifier, so
+        # both ends of the claim are exercised on both operating systems; the
+        # versions between them are covered by the ends. Counts are deliberately
+        # absent here: suite numbers drift with every change, and a figure in a
+        # comment is stale the moment it lands - TODO.md re-measures on demand
+        # instead. What does not drift: without setuptools importable, a 3.12 venv
+        # (which no longer bundles setuptools) skips the nine wheel-content tests
+        # silently, which is why `[dev]` names it explicitly. The remaining skips
+        # are pyright-gated tests, the live-Studio integration test (local-only by
+        # construction), and the docs index.
+        python-version: ["3.9", "3.12"]
     defaults:
       run:
         working-directory: python

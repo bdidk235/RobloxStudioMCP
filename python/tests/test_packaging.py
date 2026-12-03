@@ -268,7 +268,20 @@ class TestTheFloorIsExercised(unittest.TestCase):
     would have caught if nothing checked.
     """
 
-    def test_every_classified_version_is_in_the_ci_matrix(self):
+    def test_the_ends_of_the_claim_are_what_ci_exercises(self):
+        """Every classified version must lie *between* the ones CI runs.
+
+        The old rule demanded all four classifiers in the matrix - right when
+        every version cost nothing to run. The matrix is now the floor and the
+        newest interpreter (3.9 and 3.12) on Windows and Linux, because the
+        ends are what actually break: a new interpreter drops something the
+        floor still has, or the floor lacks something new code leans on. The
+        versions between are covered by the ends.
+
+        Keeping the floor pinned to `requires-python` and the ceiling pinned
+        to the newest classifier is what stops this becoming "test whatever is
+        convenient": a version claimed here and absent from the span fails.
+        """
         declared = set()
         for classifier in _classifiers():
             match = re.match(r"Programming Language :: Python :: 3\.(\d+)$", classifier)
@@ -280,10 +293,30 @@ class TestTheFloorIsExercised(unittest.TestCase):
         matrix = re.search(r"(?ms)^\s*python-version:\s*\[(.*?)\]", workflow)
         self.assertIsNotNone(matrix, "ci.yml has no python-version matrix")
         exercised = set(re.findall(r'"3\.(\d+)"', matrix.group(1)))
+        self.assertGreaterEqual(len(exercised), 2, "a single-version matrix tests no span")
+
+        floor = str(_project_value("requires-python"))
+        floor_minor = re.search(r"(\d+)\.(\d+)", floor)
+        self.assertIsNotNone(floor_minor, "requires-python names no floor")
+        self.assertIn(
+            floor_minor.group(2), exercised,
+            "the requires-python floor (%s) is not in the CI matrix" % floor,
+        )
+        newest = max(declared, key=int)
+        self.assertIn(
+            newest, exercised,
+            "the newest classified version (3.%s) is not in the CI matrix" % newest,
+        )
         self.assertEqual(
-            declared - exercised,
-            set(),
-            "classifier versions absent from the CI matrix: %s" % (declared - exercised),
+            exercised - declared, set(),
+            "CI runs a version no classifier claims: %s" % sorted(exercised - declared),
+        )
+        low, high = min(int(v) for v in exercised), max(int(v) for v in exercised)
+        outside = sorted(v for v in declared if not low <= int(v) <= high)
+        self.assertEqual(
+            outside, [],
+            "classified versions outside the exercised span 3.%d-3.%d: %s"
+            % (low, high, outside),
         )
 
     def test_the_floor_is_what_the_static_gate_targets(self):

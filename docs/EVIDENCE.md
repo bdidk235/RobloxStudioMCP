@@ -872,8 +872,8 @@ validator that checked one is the second command above.
 
 Kept deliberately:
 
-- **`ci.yml`** - unit tests only, four jobs green on Windows and macOS. It never
-  needed a Studio.
+- **`ci.yml`** - unit tests only, green on Windows and Linux. It never needed a
+  Studio. macOS is out of the matrix; see *The gate runs where the runners are*.
 - **`studio-bundle-probe.yml`** - the read-only bundle probe. No secret, about 20
   seconds, and it is the tool that would re-check the two structural findings
   (hardened runtime, no `disable-library-validation`) if Roblox ever re-signs a
@@ -3573,3 +3573,39 @@ only; it now strips both, so a parsed place can equal the mesh's name.
 **Settles against:** on Windows, `_ty_bin()` naming a binary outside the
 running interpreter's scripts directory, or `place_from_command_line`
 returning a value with whitespace at either end.
+
+
+### The gate runs where the runners are (2026-12-02)
+
+Three consecutive pushes were red with nothing wrong in the tree. The evidence is
+in the jobs, not the logs:
+
+| run | event | jobs |
+|---|---|---|
+| `46914743033` | push | 5 success, 3 cancelled (`macos-latest`) |
+| `46947701747` | push | 7 success, 1 cancelled (`macos-latest`, 3.12) |
+| `46947798026` | push | 6 success, 2 cancelled (`macos-latest`) |
+
+Every cancelled job had `runner_name: ""` and `steps: []` - it never received a
+runner - and was cancelled fifteen minutes after queueing. **Every job that got a
+runner passed.** GitHub's own annotation names the cause: *"Due to capacity
+constraints, jobs targeting macOS arm64 runners may experience longer queue
+times."* A run whose conclusion is `failure` for that reason reports the platform,
+not the code, and a gate that does that is worse than no gate.
+
+One red push was genuine: `46925840422` (`3b40043`) failed on Windows *and*
+macOS because three tests asserted a Linux host. That is fixed (`is_wsl` takes
+`host_platform`), and it is the argument *for* a Linux runner rather than against
+one - the defect was invisible on the host it was written on.
+
+So the matrix is `windows-latest` and `ubuntu-latest` at 3.9 and 3.12 - the floor
+and the newest interpreter; macOS is out. The macOS-specific code still runs on every job through fixtures; what is
+lost is the host check itself, which `studio-bundle-probe.yml` covers manually.
+
+**Correction.** Before this, `ci.yml` carried a comment claiming a push to main
+"created no workflow run at all". That was false: the runs existed - `46947701747`
+was created at 19:07:40, seconds after the push. `gh run list` lags behind run
+creation, and a ninety-second poll read the lag as absence.
+
+**Settles against:** a red run in which every job that was assigned a runner
+passed.

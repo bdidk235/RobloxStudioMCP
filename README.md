@@ -491,11 +491,24 @@ and measured performance numbers.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs the Python unit tests on Windows and
-macOS — no Studio needed anywhere (fakes throughout):
+Linux — no Studio needed anywhere (fakes throughout):
 
 | Job | What it runs |
 | --- | --- |
 | `python-test` | `pytest` in `python/` |
+
+Linux is not a supported *runtime* (see Prerequisites), but the suite is
+platform-neutral and runs there on purpose: the defect that reddened this
+workflow twice was a test asserting a Linux host, which only a non-Linux runner
+catches.
+
+macOS is out of the matrix for a measured reason. On 2026-12-02, three
+consecutive runs on `macos-latest` (arm64) failed with no test failing — the
+jobs never received a runner and were cancelled after queueing for fifteen
+minutes. A gate that goes red when nothing is wrong is worse than no gate. The
+macOS code itself is still covered by fixture tests that run on every platform,
+and `studio-bundle-probe.yml` remains the manual probe for the bundle facts
+that need a Mac.
 
 `.github/workflows/studio-bundle-probe.yml` is separate and manual
 (`workflow_dispatch` only). It is read-only, takes no secret, and finishes in
