@@ -635,10 +635,10 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_playtest_report",
             description=(
-                "Play the place and return a verdict report (schema "
+                "Play the place, verdict report (schema "
                 "roblox-studio-mcp/playtest-report/v1): pass/flaky/fail/blocked/"
-                "timeout, verdict_reason, per-attempt outcomes, config, signals, "
-                "failures, and limitations. Wraps extended_run_tests."
+                "timeout, reason, attempts, signals, failures, limits. "
+                "Console/protocol evidence only, not gameplay proof. Wraps run_tests."
             ),
             input_schema={
                 "type": "object",
