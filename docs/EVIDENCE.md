@@ -3618,3 +3618,78 @@ creation, and a ninety-second poll read the lag as absence.
 
 **Settles against:** a red run in which every job that was assigned a runner
 passed.
+
+
+### The search tools, measured on a live Studio (2026-12-03)
+
+A review reported three defects in the audit tools. Reproduced against a Studio
+this session launched (audit-probe.rbxl, debug id 0_201860), seeded with
+scripts at known depths - including one three levels down, a sixty-script Bulk
+folder, and one script whose matching line is line 2 of 3.
+
+| claim | measured |
+|---|---|
+| search_and_read returns [] for populated Workspace / ReplicatedStorage | **does not reproduce.** game.Workspace returned 3 scripts (one at depth 3), game.ReplicatedStorage returned 2 |
+| a typo and an empty subtree look identical | **reproduces, by a different mechanism** - see below |
+| script_grep ignores root_path | **reproduces.** root_path=game.ReplicatedStorage returned Workspace and ServerScriptService hits |
+| script_grep ignores max_results above 50 | **reproduces.** max_results=80 returned exactly 50 hits, silently |
+| script_grep ignores context_lines | **reproduces.** context_lines=2 stored 2 in the output and returned a one-line excerpt |
+
+The typo mechanism: `search_game_tree` answers a path that does not exist with
+prose - `Error: Could not find instance at path 'game.DoesNotExist'` - which
+failed `json.loads`, and the caller returned `[]`. An existing subtree always
+lists its own root node (measured: game.ServerStorage returned six rows
+including ServerStorage), so the empty list was never ambiguous; it was a
+dropped error message.
+
+The relay's schema is the reason all three grep arguments had to move into this
+package: `script_grep` declares only `query` and `studio_id`, and its description
+says results are capped at 50.
+
+Fixed: `_tree_failure` raises INVALID_ARGUMENT carrying Studio's own line;
+`_under_root` filters hits locally; `max_results` above 50 is refused with the
+reason rather than silently short; `_fill_excerpts` reads the source when
+context is asked for, and skips the read at 0.
+
+**Settles against:** a grep with root_path set returning a path outside it; a
+max_results above 50 returning fewer hits with a success status; an excerpt
+whose line count does not match the context_lines beside it.
+
+### extended_playtest_report: a verdict, not a second definition (2026-12-03)
+
+G5's missing capability. It wraps `run_tests` rather than replacing it, so the
+two tools cannot disagree about what "passed" means, and it reports five
+verdicts: pass, flaky, fail, blocked, timeout.
+
+**Provenance (shape, not dependency).** The report-v1 schema and verdict
+vocabulary were aligned with `go7studio/roblox-playtest`'s
+`project-contract.md`, read 2026-12-03. That project defines a machine-readable
+playtest report shape (`.playtest/report.json`, schema
+`go7-roblox-playtest/report-v1`) with those five verdicts, gates, totals, and
+failures. This tool emits that shape so callers can gate on a verdict; it does
+not import or call that project. The name belongs here as provenance, not in the
+README's user-facing surface.
+
+Two distinctions the wrapper adds, both of which the underlying run flattens:
+
+- **blocked is not fail.** A play session that will not start, or a named test
+  script that is missing, means nothing was tested. Reporting fail sends the
+  reader looking for a bug in the game.
+- **A protocol FAIL line counts.** The dev-hook protocol prints `FAIL <name> <detail>`;
+  `run_tests`' error hints do not include the bare word, so such a line passed
+  straight through. Found by writing the test, not by reading the code.
+
+**A verdict the code could not reach, corrected the same day.** The timeout
+verdict was declared, documented as "a single attempt ran past its own budget",
+and assigned nowhere: run_tests settles on its own wait_seconds and has no
+separate deadline, so nothing could produce it. It is now real - timeout_seconds
+gives a per-attempt wall-clock budget - and it is claimed only when the future is
+still pending, because a plain wait_for cannot tell its own expiry from a timeout
+the run raised itself. Cancelling still stops the play session, through
+run_tests' finally; the test asserts that rather than assuming it.
+
+Live: verdict pass, duration 32.7 s, schema go7-roblox-playtest/report-v1,
+studio 0_201860.
+
+**Settles against:** a report whose verdict is fail with an empty failures list,
+or one whose verdict is blocked while a play session actually ran.

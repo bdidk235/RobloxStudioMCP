@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any, Dict, List, Optional, TypedDict
@@ -145,6 +146,64 @@ def _parse_grep_raw(text: str) -> List[Dict[str, Any]]:
     return _parse_grep_text(text)
 
 
+#: The relayed `script_grep` accepts only `query` and `studio_id` - measured from
+#: its own schema, 2026-12-03 - and stops at fifty matches. A larger
+#: `max_results` therefore cannot be honoured, and pretending otherwise returns
+#: fewer hits than were asked for with nothing said about it.
+GREP_MAX_RESULTS = 50
+
+
+def _under_root(path: str, root: str) -> bool:
+    """Whether a relay path is inside `root`.
+
+    The relay ignores filtering entirely: called with `root_path` set to
+    ReplicatedStorage it returned Workspace and ServerScriptService hits as
+    well, so the filter has to happen here. Both sides are compared in the
+    relay's own form - `Workspace.Folder.Script`, with no `game.` prefix.
+    """
+    return path == root or path.startswith(root + ".")
+
+
+async def _fill_excerpts(
+    studio: RobloxStudio, hits: List[GrepHit], context: int
+) -> None:
+    """Give every hit the excerpt `context_lines` promises, in place.
+
+    `context == 0` keeps the cheap path, which is what the tool used to do for
+    every call: a hit whose reply already carried the matching line is left
+    alone, and only a hit with no text costs a read.
+
+    `context > 0` rewrites the excerpt from the source, because the relay sends
+    one line and cannot answer "three lines around line 12". That is the defect
+    measured 2026-12-03: `context_lines` was stored in the output and never used,
+    so the field reported a setting rather than describing the excerpt.
+    """
+    sem = asyncio.Semaphore(5)
+
+    async def source_of(path: str):
+        async with sem:
+            try:
+                src = await studio.script_read(target_file=path)
+            except Exception:
+                return None
+            return _strip_line_prefixes(src.text())
+
+    if context > 0:
+        sources = await asyncio.gather(*(source_of(h["path"]) for h in hits))
+        for hit, full in zip(hits, sources):
+            if full is not None:
+                hit["excerpt"] = _excerpt(full, hit["line_number"], context)
+        return
+
+    pending = [h for h in hits if not h["excerpt"]]
+    if not pending:
+        return
+    sources = await asyncio.gather(*(source_of(h["path"]) for h in pending))
+    for hit, full in zip(pending, sources):
+        if full is not None:
+            hit["excerpt"] = _excerpt(full, hit["line_number"], 0)
+
+
 class GrepHit(TypedDict):
     """One enriched hit, as :func:`extended_script_grep` returns it.
 
@@ -194,7 +253,20 @@ async def extended_script_grep(
             INVALID_ARGUMENT,
             f"query must be a non-empty string, got {describe(query)}.",
         )
-    max_results = _bounded_int("max_results", max_results, 1, 100)
+    if (
+        isinstance(max_results, int)
+        and not isinstance(max_results, bool)
+        and max_results > GREP_MAX_RESULTS
+    ):
+        raise ToolError(
+            INVALID_ARGUMENT,
+            "max_results cannot exceed %d: the relayed script_grep takes only "
+            "query and studio_id, and stops at %d matches. A larger request "
+            "would come back short and say nothing, which reads as 'that is "
+            "all there is'. Narrow the query with root_path or a longer "
+            "pattern instead." % (GREP_MAX_RESULTS, GREP_MAX_RESULTS),
+        )
+    max_results = _bounded_int("max_results", max_results, 1, GREP_MAX_RESULTS)
     context_lines = _bounded_int("context_lines", context_lines, 0, 10)
     if regex:
         # Compiled up front rather than mid-loop. The old site was inside the
@@ -219,6 +291,11 @@ async def extended_script_grep(
     if instance_type:
         raw_kwargs["instance_type"] = instance_type
 
+    # The relay ignores this argument, so the filter is applied below against
+    # the paths it actually returns - measured 2026-12-03: a root of
+    # ReplicatedStorage still answered with Workspace hits.
+    root = root_path[len("game."):] if root_path and root_path.startswith("game.") else root_path
+
     raw_result = await studio.call("script_grep", raw_kwargs)
     hits = _as_hit_dicts(_parse_grep_raw(raw_result.text()))
 
@@ -229,12 +306,14 @@ async def extended_script_grep(
             pass
 
     enriched: List[GrepHit] = []
-    for hit in hits[:max_results]:
+    for hit in hits:
         path = hit.get("path") or hit.get("target_file") or hit.get("name") or ""
         if not isinstance(path, str) or not path:
             # `not path` alone is the real test; the isinstance is what lets the
             # type checker see that a non-string alias (a dict, a number) is
             # dropped here rather than reaching the output as `path`.
+            continue
+        if root and not _under_root(path, root):
             continue
         line_no = hit.get("line_number") or hit.get("line") or hit.get("lineNumber") or 1
         try:
@@ -252,19 +331,12 @@ async def extended_script_grep(
         # (a number, a nested object) is dropped here rather than typed as text.
         excerpt = raw_excerpt if isinstance(raw_excerpt, str) else ""
         # The relay's text reply carries no line numbers - measured live
-        # 2026-11-11, every hit was ``Path: … | Line: N | <content>`` - so this
-        # is defensive there. It is load-bearing on the fallback below, which
-        # reads a whole ``script_read`` body and that *is* numbered. Same shape
-        # either way: a caller copying an excerpt into an edit should not have to
-        # strip prefixes by hand.
+        # 2026-11-11, every hit was `Path: ... | Line: N | <content>` - so this
+        # is defensive there. It is load-bearing on the read path, which returns a
+        # whole `script_read` body and that *is* numbered. Same shape either
+        # way: a caller copying an excerpt into an edit should not have to strip
+        # prefixes by hand.
         excerpt = _strip_line_prefixes(excerpt)
-        if not excerpt:
-            try:
-                src = await studio.script_read(target_file=path)
-                full = _strip_line_prefixes(src.text())
-                excerpt = _excerpt(full, line_no, context_lines)
-            except Exception:
-                excerpt = ""
 
         enriched.append(
             {
@@ -274,5 +346,8 @@ async def extended_script_grep(
                 "context_lines": context_lines,
             }
         )
+        if len(enriched) >= max_results:
+            break
 
+    await _fill_excerpts(studio, enriched, context_lines)
     return enriched

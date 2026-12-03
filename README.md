@@ -333,6 +333,7 @@ with the one to reach for first.
 | `extended_execute_luau_from_file` | Run Luau read from a `.luau` file on disk, for anything too long to inline. |
 | `extended_wait_for` | Poll a condition host-side until true. The only way to wait — you cannot sleep between calls. |
 | `extended_run_tests` | Play test, then a `{passed, console_lines, errors}` summary. Green-check only. |
+| `extended_playtest_report` | The same run as a verdict: pass, flaky, fail, blocked or timeout, with console, failures, gates, and timestamps in a machine-readable report. Wraps the tool above. |
 | `extended_breakpoints` | Non-halting logpoint on a running server script; each hit prints one console line. |
 | `extended_clear_breakpoints` | Remove every breakpoint. Needs a play session. |
 

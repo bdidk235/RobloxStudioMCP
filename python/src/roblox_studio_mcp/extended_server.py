@@ -307,7 +307,11 @@ _EXTENDED_TOOLS: List[Tool] = [
                 },
                 "root_path": {
                     "type": "string",
-                    "description": "Dot-path to start from (e.g. game.ServerScriptService).",
+                    "description": (
+                        "Dot-path to start from (e.g. game.ServerScriptService). "
+                        "Filtered here: the relayed script_grep takes no path and "
+                        "answers from the whole game."
+                    ),
                 },
                 "context_lines": {
                     "type": "integer",
@@ -326,7 +330,11 @@ _EXTENDED_TOOLS: List[Tool] = [
                 "max_results": {
                     "type": "integer",
                     "default": 30,
-                    "description": "Cap on returned hits (1-100, default 30).",
+                    "description": (
+                        "Cap on returned hits (1-50, default 30). The relayed "
+                        "script_grep stops at 50 matches, so a larger cap is "
+                        "refused rather than silently short."
+                    ),
                 },
                 "studio_id": {
                     "type": "string",
@@ -491,7 +499,8 @@ _EXTENDED_TOOLS.extend(
             description=(
                 "Find scripts under a DataModel path and batch-read their "
                 "sources. Sources truncate at max_chars_per_source, so pass 0 "
-                "when you need them whole."
+                "when you need them whole. A path that does not exist raises "
+                "INVALID_ARGUMENT rather than returning an empty list."
             ),
             input_schema={
                 "type": "object",
@@ -615,6 +624,46 @@ _EXTENDED_TOOLS.extend(
                         "type": "number",
                         "default": 2.0,
                         "description": "How long to let play-mode output accumulate.",
+                    },
+                    "studio_id": {
+                        "type": "string",
+                        "description": _STUDIO_ID_DESCRIPTION,
+                    },
+                },
+            },
+        ),
+        Tool(
+            name="extended_playtest_report",
+            description=(
+                "Play the place and return a verdict report: pass, flaky, fail, "
+                "blocked or timeout, with console errors and warnings and "
+                "timestamps, in a machine-readable report shape. Wraps "
+                "extended_run_tests; use attempts>1 for a flaky verdict."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "attempts": {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Play runs (1-5); above 1 can report flaky.",
+                    },
+                    "test_paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Scripts that must exist, else blocked.",
+                    },
+                    "wait_seconds": {
+                        "type": "number",
+                        "default": 2.0,
+                        "description": "Seconds of play-mode output per attempt.",
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "description": (
+                            "Wall-clock budget per attempt; past it the verdict "
+                            "is timeout. Omit for none."
+                        ),
                     },
                     "studio_id": {
                         "type": "string",
@@ -1124,6 +1173,29 @@ async def _call_run_tests(
     result = await run_tests(studio, test_paths=test_paths, wait_seconds=wait_seconds)
     return {
         "content": [{"type": "text", "text": json.dumps(result, indent=2)}],
+        "isError": False, "is_error": False,
+    }
+
+
+async def _call_playtest_report(
+    client: MCPClient, arguments: Dict[str, Any]
+) -> Dict[str, Any]:
+    """A machine-readable verdict report over the existing play-test run."""
+    from .extended.extensions import playtest_report
+
+    studio_id: Optional[str] = arguments.get("studio_id")
+    studio = _RobloxStudio(client=client, studio_id=studio_id)
+    report = await playtest_report(
+        studio,
+        test_paths=arguments.get("test_paths"),
+        targets=arguments.get("targets"),
+        attempts=arguments.get("attempts", 1),
+        wait_seconds=arguments.get("wait_seconds", 2.0),
+        timeout_seconds=arguments.get("timeout_seconds"),
+        project=arguments.get("project"),
+    )
+    return {
+        "content": [{"type": "text", "text": json.dumps(report, indent=2)}],
         "isError": False, "is_error": False,
     }
 
@@ -1740,6 +1812,7 @@ _EXTENDED_HANDLERS = {
     "extended_insert_asset_from_file": _call_insert_asset,
     "extended_watch_output": _call_watch_output,
     "extended_run_tests": _call_run_tests,
+    "extended_playtest_report": _call_playtest_report,
     "extended_execute_luau_from_file": _call_execute_file,
     "extended_list_studios": _call_list_studios,
     "extended_studio_identity": _call_studio_identity,

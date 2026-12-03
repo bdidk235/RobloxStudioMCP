@@ -430,15 +430,41 @@ class TestSearchAndRead(unittest.IsolatedAsyncioTestCase):
         _, kwargs = studio.calls[-1]
         self.assertEqual(kwargs["keywords"], "Help")
 
-    async def test_returns_empty_on_bad_json(self):
+    async def test_a_non_json_tree_reply_is_an_error_not_an_empty_list(self):
+        """Studio answers a path that does not exist with prose, not JSON.
+
+        Measured 2026-12-03 on Studio 0_201288: search_game_tree for
+        game.DoesNotExist returned the text
+        "Error: Could not find instance at path 'game.DoesNotExist'". That failed
+        json.loads and the tool returned [] - so a typo and an empty subtree were
+        the same answer, and the audit that missed a service looked complete.
+        """
         studio = FakeStudio()
         studio._tree_payload = None
 
         async def bad_tree(**k):
-            return _text_result("not json at all {{{")
+            return _text_result(
+                "Error: Could not find instance at path 'game.NoSuch'"
+            )
 
         studio.search_game_tree = bad_tree
-        out = await script_search_and_read(studio, "game.S")
+        with self.assertRaises(ToolError) as caught:
+            await script_search_and_read(studio, "game.NoSuch")
+        self.assertEqual(caught.exception.code, INVALID_ARGUMENT)
+        self.assertIn("Could not find instance", caught.exception.message)
+
+    async def test_a_json_empty_list_is_still_an_empty_result(self):
+        """The JSON shape keeps its old meaning: the call worked, nothing matched."""
+        studio = FakeStudio()
+        studio._tree_payload = []
+
+        async def empty_tree(**k):
+            import json as _json
+
+            return _text_result(_json.dumps([]))
+
+        studio.search_game_tree = empty_tree
+        out = await script_search_and_read(studio, "game.Empty")
         self.assertEqual(out, [])
 
     async def test_well_formed_but_nonexistent_path_returns_empty(self):

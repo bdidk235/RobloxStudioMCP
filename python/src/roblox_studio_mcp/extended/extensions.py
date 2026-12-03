@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TypedDict
 
@@ -225,6 +227,37 @@ async def _read_one_script(
     }
 
 
+def _tree_failure(payload: str, root_path: str) -> ToolError:
+    """The error a non-JSON tree reply already is.
+
+    Measured 2026-12-03: `search_game_tree(path="game.DoesNotExist")` answers with
+    the *text*
+
+        Error: Could not find instance at path 'game.DoesNotExist'
+
+    `json.loads` raised, this module returned `[]`, and a typo became
+    indistinguishable from a subtree that holds no scripts - the same
+    silent-empty shape this tool was already fixed for once, from the other
+    direction. An existing path always lists its own root node (measured:
+    `game.ServerStorage` returned six rows including ServerStorage itself), so an
+    empty tree is evidence rather than ambiguity.
+    """
+    lines = (payload or "").strip().splitlines()
+    detail = lines[0].strip() if lines else "empty reply"
+    if detail.lower().startswith("error:"):
+        return ToolError(
+            INVALID_ARGUMENT,
+            "root_path names nothing in this DataModel: %s. An existing subtree "
+            "always lists its own root, so this is a bad path rather than a "
+            "subtree with no scripts." % detail[len("error:"):].strip(),
+        )
+    return ToolError(
+        INVALID_ARGUMENT,
+        "search_game_tree returned a reply that is not JSON for %s: %s"
+        % (root_path, detail[:200]),
+    )
+
+
 async def script_search_and_read(
     studio: RobloxStudio,
     root_path: str,
@@ -238,8 +271,10 @@ async def script_search_and_read(
     "line_count": ..., "truncated": ...}]. Sources are truncated to
     ``max_chars_per_source`` (default 2000) to keep payloads small;
     ``line_count`` always reflects the full source. Pass 0 or None for full
-    sources. Unreadable scripts are skipped. Returns [] when the tree payload
-    cannot be parsed (e.g. unexpected server format).
+    sources. Unreadable scripts are skipped. A tree reply that is not JSON raises
+    INVALID_ARGUMENT carrying Studio's own message, because Studio reports a
+    path that does not exist that way and returning [] made a typo look
+    exactly like an empty subtree (measured 2026-12-03).
 
     **Omitting ``query`` means no name filter, and that is the fix.** This used
     to pass ``keywords="Script"`` when ``query`` was None, so the *optional*
@@ -256,11 +291,16 @@ async def script_search_and_read(
     Shape faults fail here, before any Studio call: a ``root_path`` that is
     not a game-tree path raises ``INVALID_ARGUMENT`` rather than returning
     whatever the tree search happens to do with it, and a non-integer or
-    out-of-range ``max_results`` raises too. ``[]`` therefore means "the query
-    was well-formed and nothing matched" (or the payload was unparseable) -
-    with one known blind spot: a well-formed path that names nothing that
-    exists also returns [], because non-existence is not decidable without
-    the round trip whose error shape is unverified without live Studio.
+    out-of-range max_results raises too. An empty list therefore means the
+    query was well-formed and the subtree really holds no scripts.
+
+    A path that does not exist is an error, not an empty list. The previous
+    text here called that a known blind spot and blamed an unverified error
+    shape; the shape is now measured (2026-12-03): Studio answers a bad path
+    with the prose line "Error: Could not find instance at path ...", which used
+    to fail json.loads and become an empty list. _tree_failure turns it into
+    INVALID_ARGUMENT carrying that line, so a typo no longer reads as an empty
+    audit.
     """
     import json as _json
 
@@ -278,7 +318,10 @@ async def script_search_and_read(
     try:
         tree_data = _json.loads(tree_result.text())
     except (ValueError, TypeError):
-        return []
+        # Studio reports a bad path as prose, not as an error result, so this is
+        # where "you typed it wrong" was being flattened into "there is nothing
+        # here" - see _tree_failure.
+        raise _tree_failure(tree_result.text(), root_path) from None
     # Some servers wrap the list in a dict (e.g. {"instances": [...]}).
     if isinstance(tree_data, dict):
         for key in ("instances", "data", "result", "children"):
@@ -715,6 +758,278 @@ async def run_tests(
         }
     finally:
         await studio.stop_play()
+
+
+#: Verdict vocabulary for the playtest report. The names and the report-v1
+#: schema were aligned with go7studio/roblox-playtest's project contract
+#: (read 2026-12-03); provenance is in docs/EVIDENCE.md. Kept as a tuple so
+#: the set is visible and a typo in a branch below is a test failure.
+PLAYTEST_VERDICTS = ("pass", "flaky", "fail", "blocked", "timeout")
+
+#: The dev-hook protocol prints one line per check. Parsed when present, so a
+#: place that speaks the protocol gets real totals and one that does not still
+#: gets an honest single verdict.
+_CHECK_LINE_RE = re.compile(r"^(PASS|FAIL|SKIP)\s+(\S+)\s*(.*)$")
+
+_WARNING_HINTS = ("warning", "warn:")
+
+_PATH_TOKEN_RE = re.compile(r"\bg(?:ame)?\.[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+")
+
+
+def _is_warning_line(line: str) -> bool:
+    lowered = line.lower()
+    if "0 warning" in lowered:
+        return False
+    return any(hint in lowered for hint in _WARNING_HINTS)
+
+
+def _failure_row(line: str, index: int) -> Dict[str, Any]:
+    """One failure row in the report shape, naming the check when the line does."""
+    match = _CHECK_LINE_RE.match(line)
+    if match:
+        return {
+            "status": "FAIL",
+            "name": match.group(2),
+            "detail": match.group(3).strip(),
+            "knownFlaky": False,
+        }
+    return {
+        "status": "FAIL",
+        "name": "console.error.%d" % index,
+        "detail": line.strip(),
+        "knownFlaky": False,
+    }
+
+
+async def _place_identity(studio: RobloxStudio):
+    """Place id, DataModel debug id and place name, or blanks.
+
+    One round trip, in Edit mode before the play session starts. A failure here
+    is not worth blocking a run over: the report says less, it does not lie.
+    """
+    try:
+        result = await studio.execute_luau(
+            "return tostring(game.PlaceId) .. '|' .. game:GetDebugId() .. '|' .. game.Name",
+            datamodel_type="Edit",
+        )
+        parts = result.text().strip().split("|", 2)
+        place_id = int(parts[0]) if parts and parts[0].isdigit() else 0
+        debug_id = parts[1] if len(parts) > 1 else ""
+        name = parts[2] if len(parts) > 2 else ""
+        return place_id, debug_id, name
+    except Exception:
+        return 0, "", ""
+
+
+async def playtest_report(
+    studio: RobloxStudio,
+    *,
+    test_paths: Optional[List[str]] = None,
+    targets: Optional[str] = None,
+    attempts: int = 1,
+    wait_seconds: float = 2.0,
+    timeout_seconds: Optional[float] = None,
+    project: Optional[str] = None,
+    agent: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Run the place and return a machine-readable playtest verdict report.
+
+    A wrapper, not a replacement: the run itself is run_tests, so there is one
+    play-test implementation and the two tools cannot disagree about what
+    "passed" means. The report shape and verdict vocabulary were aligned with
+    go7studio/roblox-playtest's project contract (read 2026-12-03); see
+    docs/EVIDENCE.md for provenance.
+
+    The verdict is one of PLAYTEST_VERDICTS:
+
+    - pass: every attempt's console was clean.
+    - flaky: an earlier attempt failed and the last one passed. Needs attempts
+      greater than 1; with the default of 1 there is nothing to compare.
+    - fail: the last attempt's console carried an error.
+    - blocked: the run could not start, or a named test script is missing. A
+      precondition fault is not a test result, and calling it fail sends the
+      reader looking for a bug in the game.
+    - timeout: timeout_seconds was given and one attempt ran past it. The
+      budget is explicit because run_tests settles on its own wait_seconds, so
+      without one there is no condition that could produce this verdict - and
+      a verdict the code cannot reach is a claim, not a branch. Cancelling the
+      run still stops the play session, because run_tests stops it in a finally.
+
+    Totals come from the dev-hook protocol lines (PASS name detail) when the
+    place emits them; otherwise the run counts as one check, because that is all
+    the console can prove.
+
+    The report carries the report-v1 verdict/gates/failures shape plus two
+    fields that shape has no room for: console (the error and warning lines
+    verbatim) and exercisedPaths. Writing it to disk is the caller's job - this
+    returns the document.
+    """
+    if (
+        isinstance(attempts, bool)
+        or not isinstance(attempts, int)
+        or not 1 <= attempts <= 5
+    ):
+        raise ToolError(
+            INVALID_ARGUMENT,
+            "attempts must be an integer between 1 and 5, got %s."
+            % describe(attempts),
+        )
+
+    if timeout_seconds is not None and (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not 0 < timeout_seconds <= 600
+    ):
+        raise ToolError(
+            INVALID_ARGUMENT,
+            "timeout_seconds must be a number above 0 and at most 600, or null, "
+            "got %s." % describe(timeout_seconds),
+        )
+
+    started_at = datetime.now(timezone.utc)
+    place_id, debug_id, place_name = await _place_identity(studio)
+
+    runs: List[Dict[str, Any]] = []
+    verdict = "pass"
+    for _ in range(attempts):
+        try:
+            task = asyncio.ensure_future(
+                run_tests(
+                    studio,
+                    test_paths=list(test_paths) if test_paths else None,
+                    wait_seconds=wait_seconds,
+                )
+            )
+            if timeout_seconds is not None:
+                # A plain wait_for cannot tell its own expiry from a timeout the
+                # run raised itself, and both would read as this verdict. Waiting
+                # on the future keeps them apart: only our budget leaves the task
+                # pending.
+                _done, pending = await asyncio.wait({task}, timeout=timeout_seconds)
+                if pending:
+                    task.cancel()
+                    try:
+                        await task
+                    except BaseException:
+                        pass
+                    runs.append(
+                        {
+                            "passed": False,
+                            "console_lines": [],
+                            "errors": [
+                                "play run exceeded %gs" % timeout_seconds
+                            ],
+                        }
+                    )
+                    verdict = "timeout"
+                    break
+            summary = await task
+        except Exception as exc:
+            # Could not start, or the transport died: nothing was tested.
+            runs.append(
+                {
+                    "passed": False,
+                    "console_lines": [],
+                    "errors": ["%s: %s" % (type(exc).__name__, exc)],
+                }
+            )
+            verdict = "blocked"
+            break
+        runs.append(summary)
+        if any(e.startswith("Missing test script:") for e in summary["errors"]):
+            verdict = "blocked"
+            break
+        # A place that speaks the dev-hook protocol prints its own FAIL lines, and
+        # run_tests' error hints do not include the bare word - so a protocol
+        # failure would otherwise be reported as pass.
+        run_failed = not summary["passed"] or any(
+            line.startswith("FAIL ") for line in summary.get("console_lines") or []
+        )
+        if run_failed:
+            verdict = "fail"
+        elif verdict == "fail":
+            verdict = "flaky"
+
+    last = runs[-1] if runs else {"console_lines": [], "errors": []}
+    lines = list(last.get("console_lines") or [])
+    error_lines: List[str] = []
+    for run in runs:
+        for line in run.get("errors") or []:
+            if line not in error_lines:
+                error_lines.append(line)
+    warning_lines = [line for line in lines if _is_warning_line(line)]
+
+    totals = {"pass": 0, "fail": 0, "skip": 0}
+    for line in lines:
+        match = _CHECK_LINE_RE.match(line)
+        if match:
+            totals[match.group(1).lower()] += 1
+    if not any(totals.values()) and verdict in ("pass", "fail", "flaky"):
+        totals["pass" if verdict in ("pass", "flaky") else "fail"] = 1
+
+    failure_lines = list(error_lines)
+    for line in lines:
+        if line.startswith("FAIL ") and line not in failure_lines:
+            failure_lines.append(line)
+
+    failures = [
+        _failure_row(line, index)
+        for index, line in enumerate(failure_lines, start=1)
+        if not line.startswith("Missing test script:")
+    ]
+
+    exercised = set(test_paths or [])
+    for line in lines + error_lines:
+        exercised.update(_PATH_TOKEN_RE.findall(line))
+
+    gates = []
+    if test_paths:
+        missing = [e for e in error_lines if e.startswith("Missing test script:")]
+        gates.append(
+            {
+                "id": "scripts.present",
+                "status": "FAIL" if missing else "PASS",
+                "detail": "; ".join(missing)
+                if missing
+                else "%d script(s) resolved" % len(test_paths),
+            }
+        )
+    gates.append(
+        {
+            "id": "play.completed",
+            "status": "PASS" if verdict in ("pass", "flaky", "fail") else "FAIL",
+            "detail": "%d attempt(s)" % len(runs),
+        }
+    )
+    gates.append(
+        {
+            "id": "console.clean",
+            "status": "PASS" if not failure_lines else "FAIL",
+            "detail": "%d failure line(s), %d warning line(s)"
+            % (len(failure_lines), len(warning_lines)),
+        }
+    )
+
+    finished_at = datetime.now(timezone.utc)
+    return {
+        "schema": "go7-roblox-playtest/report-v1",
+        "project": project or place_name or "",
+        "placeId": place_id,
+        "agent": agent or os.environ.get("RBX_AGENT") or "roblox-studio-mcp",
+        "command": "smoke",
+        "targets": targets or "",
+        "startedAt": started_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "finishedAt": finished_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "durationSec": round((finished_at - started_at).total_seconds(), 3),
+        "verdict": verdict,
+        "totals": totals,
+        "newFailures": len(failures),
+        "failures": failures,
+        "gates": gates,
+        "studio": {"id": debug_id, "name": place_name},
+        "console": {"errors": error_lines, "warnings": warning_lines},
+        "exercisedPaths": sorted(exercised),
+    }
 
 
 async def execute_luau_from_file(

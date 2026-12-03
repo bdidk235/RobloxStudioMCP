@@ -291,7 +291,7 @@
     {
       "site": "grep: max_results 0",
       "code": "INVALID_ARGUMENT",
-      "message": "max_results must be between 1 and 100, got 0."
+      "message": "max_results must be between 1 and 50, got 0."
     },
     {
       "site": "grep: max_results 'x'",
