@@ -760,11 +760,10 @@ async def run_tests(
         await studio.stop_play()
 
 
-#: Verdict vocabulary for the playtest report. The names and the report-v1
-#: schema were aligned with go7studio/roblox-playtest's project contract
-#: (read 2026-12-03); provenance is in docs/EVIDENCE.md. Kept as a tuple so
-#: the set is visible and a typo in a branch below is a test failure.
+#: Verdict vocabulary for the playtest report. Kept as a tuple so the set is
+#: visible and a typo in a branch below is a test failure.
 PLAYTEST_VERDICTS = ("pass", "flaky", "fail", "blocked", "timeout")
+PLAYTEST_SCHEMA = "roblox-studio-mcp/playtest-report/v1"
 
 #: The dev-hook protocol prints one line per check. Parsed when present, so a
 #: place that speaks the protocol gets real totals and one that does not still
@@ -772,7 +771,6 @@ PLAYTEST_VERDICTS = ("pass", "flaky", "fail", "blocked", "timeout")
 _CHECK_LINE_RE = re.compile(r"^(PASS|FAIL|SKIP)\s+(\S+)\s*(.*)$")
 
 _WARNING_HINTS = ("warning", "warn:")
-
 _PATH_TOKEN_RE = re.compile(r"\bg(?:ame)?\.[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+")
 
 
@@ -783,22 +781,31 @@ def _is_warning_line(line: str) -> bool:
     return any(hint in lowered for hint in _WARNING_HINTS)
 
 
-def _failure_row(line: str, index: int) -> Dict[str, Any]:
-    """One failure row in the report shape, naming the check when the line does."""
-    match = _CHECK_LINE_RE.match(line)
-    if match:
-        return {
-            "status": "FAIL",
-            "name": match.group(2),
-            "detail": match.group(3).strip(),
-            "knownFlaky": False,
-        }
-    return {
-        "status": "FAIL",
-        "name": "console.error.%d" % index,
-        "detail": line.strip(),
-        "knownFlaky": False,
-    }
+def _protocol_totals(lines: List[str]) -> Dict[str, int]:
+    totals = {"pass": 0, "fail": 0, "skip": 0}
+    for line in lines:
+        match = _CHECK_LINE_RE.match(line)
+        if match:
+            totals[match.group(1).lower()] += 1
+    return totals
+
+
+def _protocol_failures(lines: List[str]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for line in lines:
+        match = _CHECK_LINE_RE.match(line)
+        if match and match.group(1) == "FAIL":
+            rows.append({"name": match.group(2), "detail": match.group(3).strip()})
+    return rows
+
+
+def _console_failures(error_lines: List[str]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for i, line in enumerate(error_lines, start=1):
+        if line.startswith("Missing test script:"):
+            continue
+        rows.append({"name": "console.error.%d" % i, "detail": line.strip()})
+    return rows
 
 
 async def _place_identity(studio: RobloxStudio):
@@ -821,6 +828,60 @@ async def _place_identity(studio: RobloxStudio):
         return 0, "", ""
 
 
+def _attempt_verdict(summary: Dict[str, Any], *, timed_out: bool, blocked: bool) -> str:
+    if timed_out:
+        return "timeout"
+    if blocked:
+        return "blocked"
+    lines = list(summary.get("console_lines") or [])
+    run_failed = not summary.get("passed") or any(line.startswith("FAIL ") for line in lines)
+    return "fail" if run_failed else "pass"
+
+
+def _overall_verdict(attempts: List[Dict[str, Any]]) -> str:
+    if not attempts:
+        return "blocked"
+    verdicts = [a["verdict"] for a in attempts]
+    last = verdicts[-1]
+    if "blocked" in verdicts:
+        return "blocked"
+    if last == "timeout":
+        return "timeout"
+    if last == "fail":
+        return "flaky" if "pass" in verdicts[:-1] else "fail"
+    if last == "pass":
+        return "flaky" if any(v in ("fail", "timeout") for v in verdicts[:-1]) else "pass"
+    return last
+
+
+def _verdict_reason(verdict: str, attempts: List[Dict[str, Any]]) -> str:
+    if not attempts:
+        return "no_attempts"
+    last = attempts[-1]
+    if verdict == "blocked":
+        errs = last.get("errors") or []
+        if any(e.startswith("Missing test script:") for e in errs):
+            return "missing_scripts"
+        if any("Play mode is not available" in e or "start" in e.lower() for e in errs):
+            return "play_start_failed"
+        return "transport_error"
+    if verdict == "timeout":
+        if any(a["verdict"] == "fail" for a in attempts[:-1]):
+            return "budget_exceeded_after_failure"
+        if any(a["verdict"] == "pass" for a in attempts[:-1]):
+            return "budget_exceeded_after_pass"
+        return "budget_exceeded"
+    if verdict == "flaky":
+        if any(a["verdict"] == "timeout" for a in attempts[:-1]):
+            return "timeout_then_pass"
+        return "fail_then_pass"
+    if verdict == "fail":
+        if last.get("protocol_failures"):
+            return "protocol_failures"
+        return "console_errors"
+    return "clean"
+
+
 async def playtest_report(
     studio: RobloxStudio,
     *,
@@ -836,33 +897,11 @@ async def playtest_report(
 
     A wrapper, not a replacement: the run itself is run_tests, so there is one
     play-test implementation and the two tools cannot disagree about what
-    "passed" means. The report shape and verdict vocabulary were aligned with
-    go7studio/roblox-playtest's project contract (read 2026-12-03); see
-    docs/EVIDENCE.md for provenance.
+    "passed" means.
 
-    The verdict is one of PLAYTEST_VERDICTS:
-
-    - pass: every attempt's console was clean.
-    - flaky: an earlier attempt failed and the last one passed. Needs attempts
-      greater than 1; with the default of 1 there is nothing to compare.
-    - fail: the last attempt's console carried an error.
-    - blocked: the run could not start, or a named test script is missing. A
-      precondition fault is not a test result, and calling it fail sends the
-      reader looking for a bug in the game.
-    - timeout: timeout_seconds was given and one attempt ran past it. The
-      budget is explicit because run_tests settles on its own wait_seconds, so
-      without one there is no condition that could produce this verdict - and
-      a verdict the code cannot reach is a claim, not a branch. Cancelling the
-      run still stops the play session, because run_tests stops it in a finally.
-
-    Totals come from the dev-hook protocol lines (PASS name detail) when the
-    place emits them; otherwise the run counts as one check, because that is all
-    the console can prove.
-
-    The report carries the report-v1 verdict/gates/failures shape plus two
-    fields that shape has no room for: console (the error and warning lines
-    verbatim) and exercisedPaths. Writing it to disk is the caller's job - this
-    returns the document.
+    The report includes per-attempt outcomes, config, verdict_reason, signals, and
+    limitations. It drops low-signal/redundant v1 fields (newFailures, hardcoded
+    command, fixed gates as primary signal) while keeping actionable data.
     """
     if (
         isinstance(attempts, bool)
@@ -871,8 +910,7 @@ async def playtest_report(
     ):
         raise ToolError(
             INVALID_ARGUMENT,
-            "attempts must be an integer between 1 and 5, got %s."
-            % describe(attempts),
+            "attempts must be an integer between 1 and 5, got %s." % describe(attempts),
         )
 
     if timeout_seconds is not None and (
@@ -889,9 +927,12 @@ async def playtest_report(
     started_at = datetime.now(timezone.utc)
     place_id, debug_id, place_name = await _place_identity(studio)
 
-    runs: List[Dict[str, Any]] = []
-    verdict = "pass"
-    for _ in range(attempts):
+    attempt_rows: List[Dict[str, Any]] = []
+    for i in range(attempts):
+        attempt_started = datetime.now(timezone.utc)
+        timed_out = False
+        blocked = False
+        summary: Dict[str, Any]
         try:
             task = asyncio.ensure_future(
                 run_tests(
@@ -901,10 +942,6 @@ async def playtest_report(
                 )
             )
             if timeout_seconds is not None:
-                # A plain wait_for cannot tell its own expiry from a timeout the
-                # run raised itself, and both would read as this verdict. Waiting
-                # on the future keeps them apart: only our budget leaves the task
-                # pending.
                 _done, pending = await asyncio.wait({task}, timeout=timeout_seconds)
                 if pending:
                     task.cancel()
@@ -912,123 +949,128 @@ async def playtest_report(
                         await task
                     except BaseException:
                         pass
-                    runs.append(
-                        {
-                            "passed": False,
-                            "console_lines": [],
-                            "errors": [
-                                "play run exceeded %gs" % timeout_seconds
-                            ],
-                        }
-                    )
-                    verdict = "timeout"
-                    break
-            summary = await task
+                    timed_out = True
+                    summary = {
+                        "passed": False,
+                        "console_lines": [],
+                        "errors": ["play run exceeded %gs" % timeout_seconds],
+                    }
+                else:
+                    summary = await task
+            else:
+                summary = await task
         except Exception as exc:
-            # Could not start, or the transport died: nothing was tested.
-            runs.append(
-                {
-                    "passed": False,
-                    "console_lines": [],
-                    "errors": ["%s: %s" % (type(exc).__name__, exc)],
-                }
-            )
-            verdict = "blocked"
-            break
-        runs.append(summary)
-        if any(e.startswith("Missing test script:") for e in summary["errors"]):
-            verdict = "blocked"
-            break
-        # A place that speaks the dev-hook protocol prints its own FAIL lines, and
-        # run_tests' error hints do not include the bare word - so a protocol
-        # failure would otherwise be reported as pass.
-        run_failed = not summary["passed"] or any(
-            line.startswith("FAIL ") for line in summary.get("console_lines") or []
-        )
-        if run_failed:
-            verdict = "fail"
-        elif verdict == "fail":
-            verdict = "flaky"
+            blocked = True
+            summary = {
+                "passed": False,
+                "console_lines": [],
+                "errors": ["%s: %s" % (type(exc).__name__, exc)],
+            }
 
-    last = runs[-1] if runs else {"console_lines": [], "errors": []}
-    lines = list(last.get("console_lines") or [])
-    error_lines: List[str] = []
-    for run in runs:
-        for line in run.get("errors") or []:
-            if line not in error_lines:
-                error_lines.append(line)
-    warning_lines = [line for line in lines if _is_warning_line(line)]
-
-    totals = {"pass": 0, "fail": 0, "skip": 0}
-    for line in lines:
-        match = _CHECK_LINE_RE.match(line)
-        if match:
-            totals[match.group(1).lower()] += 1
-    if not any(totals.values()) and verdict in ("pass", "fail", "flaky"):
-        totals["pass" if verdict in ("pass", "flaky") else "fail"] = 1
-
-    failure_lines = list(error_lines)
-    for line in lines:
-        if line.startswith("FAIL ") and line not in failure_lines:
-            failure_lines.append(line)
-
-    failures = [
-        _failure_row(line, index)
-        for index, line in enumerate(failure_lines, start=1)
-        if not line.startswith("Missing test script:")
-    ]
-
-    exercised = set(test_paths or [])
-    for line in lines + error_lines:
-        exercised.update(_PATH_TOKEN_RE.findall(line))
-
-    gates = []
-    if test_paths:
+        lines = list(summary.get("console_lines") or [])
+        error_lines = list(summary.get("errors") or [])
+        warning_lines = [line for line in lines if _is_warning_line(line)]
+        protocol_totals = _protocol_totals(lines)
+        protocol_failures = _protocol_failures(lines)
         missing = [e for e in error_lines if e.startswith("Missing test script:")]
-        gates.append(
+        if missing:
+            blocked = True
+
+        verdict_attempt = _attempt_verdict(summary, timed_out=timed_out, blocked=blocked)
+        attempt_finished = datetime.now(timezone.utc)
+        attempt_rows.append(
             {
-                "id": "scripts.present",
-                "status": "FAIL" if missing else "PASS",
-                "detail": "; ".join(missing)
-                if missing
-                else "%d script(s) resolved" % len(test_paths),
+                "index": i + 1,
+                "verdict": verdict_attempt,
+                "duration_sec": round((attempt_finished - attempt_started).total_seconds(), 3),
+                "errors": error_lines,
+                "warnings": warning_lines,
+                "console_lines": lines,
+                "protocol_totals": protocol_totals,
+                "protocol_failures": protocol_failures,
             }
         )
-    gates.append(
-        {
-            "id": "play.completed",
-            "status": "PASS" if verdict in ("pass", "flaky", "fail") else "FAIL",
-            "detail": "%d attempt(s)" % len(runs),
-        }
-    )
-    gates.append(
-        {
-            "id": "console.clean",
-            "status": "PASS" if not failure_lines else "FAIL",
-            "detail": "%d failure line(s), %d warning line(s)"
-            % (len(failure_lines), len(warning_lines)),
-        }
-    )
+        # blocked is terminal (can't start / missing scripts / transport). timeout
+        # and fail are attempt outcomes; later attempts can still prove flaky.
+        if blocked:
+            break
+
+    verdict = _overall_verdict(attempt_rows)
+    verdict_reason = _verdict_reason(verdict, attempt_rows)
+
+    all_errors: List[str] = []
+    all_warnings: List[str] = []
+    all_protocol_failures: List[Dict[str, Any]] = []
+    protocol_totals = {"pass": 0, "fail": 0, "skip": 0}
+    exercised = set(test_paths or [])
+    for a in attempt_rows:
+        for e in a["errors"]:
+            if e not in all_errors:
+                all_errors.append(e)
+            exercised.update(_PATH_TOKEN_RE.findall(e))
+        for w in a["warnings"]:
+            if w not in all_warnings:
+                all_warnings.append(w)
+        for line in a["console_lines"]:
+            exercised.update(_PATH_TOKEN_RE.findall(line))
+        for pf in a["protocol_failures"]:
+            if pf not in all_protocol_failures:
+                all_protocol_failures.append(pf)
+        for k in protocol_totals:
+            protocol_totals[k] += a["protocol_totals"].get(k, 0)
+
+    console_failures = _console_failures(all_errors)
+    failures = all_protocol_failures + [
+        f for f in console_failures
+        if not any(p.get("detail") == f.get("detail") for p in all_protocol_failures)
+    ]
+
+    limitations: List[str] = []
+    if timeout_seconds is None:
+        limitations.append("No timeout_seconds budget set; hangs rely on run_tests settling behavior.")
+    if attempts == 1:
+        limitations.append("Single attempt: flaky verdict is impossible by construction.")
+    if not any(protocol_totals.values()):
+        limitations.append("No dev-hook protocol lines detected; pass/fail is inferred from console heuristics.")
+    if verdict == "timeout":
+        limitations.append("Timeout cancels the report future; Studio may still be settling out of play.")
 
     finished_at = datetime.now(timezone.utc)
     return {
-        "schema": "go7-roblox-playtest/report-v1",
-        "project": project or place_name or "",
-        "placeId": place_id,
-        "agent": agent or os.environ.get("RBX_AGENT") or "roblox-studio-mcp",
-        "command": "smoke",
-        "targets": targets or "",
-        "startedAt": started_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-        "finishedAt": finished_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-        "durationSec": round((finished_at - started_at).total_seconds(), 3),
+        "schema": PLAYTEST_SCHEMA,
         "verdict": verdict,
-        "totals": totals,
-        "newFailures": len(failures),
+        "verdict_reason": verdict_reason,
+        "summary": {
+            "attempts_requested": attempts,
+            "attempts_run": len(attempt_rows),
+            "passed_attempts": sum(1 for a in attempt_rows if a["verdict"] == "pass"),
+            "failed_attempts": sum(1 for a in attempt_rows if a["verdict"] == "fail"),
+            "timed_out_attempts": sum(1 for a in attempt_rows if a["verdict"] == "timeout"),
+            "blocked_attempts": sum(1 for a in attempt_rows if a["verdict"] == "blocked"),
+            "duration_sec": round((finished_at - started_at).total_seconds(), 3),
+        },
+        "config": {
+            "wait_seconds": wait_seconds,
+            "timeout_seconds": timeout_seconds,
+            "test_paths": list(test_paths or []),
+            "targets": targets or "",
+        },
+        "place": {"place_id": place_id, "name": place_name, "debug_id": debug_id},
+        "timestamps": {
+            "started_at": started_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+            "finished_at": finished_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        },
+        "attempts": attempt_rows,
+        "signals": {
+            "console_errors": all_errors,
+            "console_warnings": all_warnings,
+            "protocol_totals": protocol_totals,
+            "protocol_failures": all_protocol_failures,
+            "console_failures": console_failures,
+            "exercised_paths": sorted(exercised),
+        },
         "failures": failures,
-        "gates": gates,
-        "studio": {"id": debug_id, "name": place_name},
-        "console": {"errors": error_lines, "warnings": warning_lines},
-        "exercisedPaths": sorted(exercised),
+        "limitations": limitations,
     }
 
 

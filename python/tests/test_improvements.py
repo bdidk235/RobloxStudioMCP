@@ -612,7 +612,7 @@ class TestExtendedToolDescriptions(unittest.TestCase):
         # survive any shortening pass.
         self.assertIn("MUST fail", by_name["extended_breakpoints"])
         # Edit mode only, or the id returned is plausible and wrong.
-        self.assertIn("Edit mode only", by_name["extended_studio_identity"])
+        self.assertIn("Prefers Edit", by_name["extended_studio_identity"]); self.assertIn("play-session", by_name["extended_studio_identity"])
         # Polling the wrong tool re-sends the whole buffer every iteration.
         self.assertIn("get_console_output", by_name["extended_watch_output"])
 

@@ -68,11 +68,17 @@ command line (see below).
 `game.JobId` is empty outside a session). Measured behaviour:
 
 - stable across repeated calls within a session
-- **differs between Edit and a play session** for the same Studio, so only read
-  it in **Edit** and never compare a Server read against an Edit one
+- **differs between Edit and a play session** for the same Studio, so prefer
+  **Edit** when you need a session-stable discriminator and never compare a
+  Server read against an Edit one
 - **per instance, not per process** - a child `Folder` returns a different value
 - **does not survive a restart.** Measured, same place file, same machine:
   `0_186696` before, `0_186502` after
+
+`extended_studio_identity` now prefers Edit and falls back to a play-session read
+when Edit is unavailable, reporting which datamodel answered. A play-session
+identity is still useful for "which Studio is this?" during play, but it is not
+the same value as the Edit discriminator.
 
 That last point is the important one. **You cannot track a Studio instance
 across a restart**, because a restart genuinely creates a new instance and no

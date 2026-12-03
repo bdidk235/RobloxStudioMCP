@@ -69,7 +69,7 @@ import os
 import sys
 import tempfile
 import time
-from typing import Any, Dict, List, Literal, Optional, TypedDict, Union
+from typing import Any, Dict, List, Literal, Optional, Tuple, TypedDict, Union, overload
 
 from ..roblox import RobloxStudio
 from ..types import CallToolResult
@@ -338,12 +338,28 @@ def _store(path: str, data: Dict[str, Any]) -> None:
         raise
 
 
-async def read_in_band_identity(studio: RobloxStudio) -> Optional[InBandIdentity]:
+@overload
+async def read_in_band_identity(
+    studio: RobloxStudio, *, with_datamodel: Literal[False] = False
+) -> Optional[InBandIdentity]: ...
+
+
+@overload
+async def read_in_band_identity(
+    studio: RobloxStudio, *, with_datamodel: Literal[True]
+) -> Tuple[Optional[InBandIdentity], Optional[str]]: ...
+
+
+async def read_in_band_identity(
+    studio: RobloxStudio, *, with_datamodel: bool = False
+) -> Union[Optional[InBandIdentity], Tuple[Optional[InBandIdentity], Optional[str]]]:
     """Read the DataModel's own identity via ``GetDebugId``.
 
-    Must run in Edit mode. A play session reports a different id for the same
-    Studio, so a Server-side read is not comparable and is reported as such
-    rather than being silently accepted.
+    Prefers Edit. A play session reports a different debug_id for the same
+    Studio, so an Edit read and a play-session read are not comparable - but a
+    play-session read is still identity, and refusing to answer while a play
+    session is running made the tool unusable at the exact moment a caller
+    needed to know which Studio they were in.
 
     **The return channel is primary; ``print`` is the fallback.** This used to
     be console-only, because the docstring believed "execute_luau drops a
@@ -352,32 +368,47 @@ async def read_in_band_identity(studio: RobloxStudio) -> Optional[InBandIdentity
     read paid two tool calls per Studio and wrote into a user-visible buffer for
     a value the return channel already carries.
 
-    Order, and why: try ``return`` first (one call, no console write); if it
-    yields nothing parseable, fall back to ``print`` + ``get_console_output``,
-    which is known to work on every build seen. The fallback is the fallback
-    *because* it writes — not because it is more reliable. So a build that
-    regresses the return channel still resolves, and costs a console write
-    rather than an identity.
-    """
-    try:
-        result: CallToolResult = await studio.call(
-            "execute_luau",
-            {"code": _READ_IDENTITY_RETURN_LUAU, "datamodel_type": "Edit"},
-        )
-        parsed = _parse_identity(result.text())
-        if parsed is not None:
-            return parsed
-    except Exception:  # noqa: BLE001 - a channel failure is not a read failure
-        # Fall through to the console. Reporting here would be wrong: the
-        # fallback exists precisely for the case where this channel is
-        # unavailable, and that is not itself a fault worth surfacing.
-        pass
+    Order, and why: try ``return`` first in Edit (one call, no console write);
+    if Edit is unavailable because a play session is running, try Server the
+    same way. If the return channel yields nothing parseable, fall back to
+    ``print`` + ``get_console_output`` in the datamodel that answered. The
+    fallback is the fallback *because* it writes — not because it is more
+    reliable.
 
-    await studio.call(
-        "execute_luau", {"code": _READ_IDENTITY_PRINT_LUAU, "datamodel_type": "Edit"}
-    )
-    console: CallToolResult = await studio.call("get_console_output", {})
-    return _parse_identity(console.text())
+    with_datamodel=False preserves the legacy return shape (identity or None).
+    with_datamodel=True returns (identity, datamodel_name_or_None) so callers
+    can report which datamodel answered without a second probe.
+    """
+    # Edit first: its debug_id is the session-stable discriminator callers
+    # compare across calls. Server/Client report a different value during play,
+    # so they are a fallback for availability, not an equivalent.
+    for datamodel in ("Edit", "Server"):
+        try:
+            result: CallToolResult = await studio.call(
+                "execute_luau",
+                {"code": _READ_IDENTITY_RETURN_LUAU, "datamodel_type": datamodel},
+            )
+            parsed = _parse_identity(result.text())
+            if parsed is not None:
+                return (parsed, datamodel) if with_datamodel else parsed
+        except Exception:  # noqa: BLE001 - try the next datamodel/channel
+            continue
+
+        # Return channel gave nothing parseable; try the console in the same
+        # datamodel that just accepted execute_luau.
+        try:
+            await studio.call(
+                "execute_luau",
+                {"code": _READ_IDENTITY_PRINT_LUAU, "datamodel_type": datamodel},
+            )
+            console: CallToolResult = await studio.call("get_console_output", {})
+            parsed = _parse_identity(console.text())
+            if parsed is not None:
+                return (parsed, datamodel) if with_datamodel else parsed
+        except Exception:  # noqa: BLE001 - try the next datamodel
+            continue
+
+    return (None, None) if with_datamodel else None
 
 
 def record(

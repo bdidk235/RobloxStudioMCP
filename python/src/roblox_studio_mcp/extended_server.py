@@ -635,10 +635,10 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_playtest_report",
             description=(
-                "Play the place and return a verdict report: pass, flaky, fail, "
-                "blocked or timeout, with console errors and warnings and "
-                "timestamps, in a machine-readable report shape. Wraps "
-                "extended_run_tests; use attempts>1 for a flaky verdict."
+                "Play the place and return a verdict report (schema "
+                "roblox-studio-mcp/playtest-report/v1): pass/flaky/fail/blocked/"
+                "timeout, verdict_reason, per-attempt outcomes, config, signals, "
+                "failures, and limitations. Wraps extended_run_tests."
             ),
             input_schema={
                 "type": "object",
@@ -870,7 +870,9 @@ _EXTENDED_TOOLS.extend(
             description=(
                 "This Studio's game:GetDebugId(). Separates two Studios on one "
                 "place; does NOT survive a restart, so it is session-scoped.  "
-                "Edit mode only.  See the rsx-targeting skill."
+                "Prefers Edit; falls back to a play-session read when Edit is "
+                "unavailable, and reports which datamodel answered.  "
+                "See the rsx-targeting skill."
             ),
             input_schema={
                 "type": "object",
@@ -1639,22 +1641,30 @@ async def _call_studio_identity(
         # the read actually answered for; a second resolution afterwards could
         # name a different one if the first had closed.
         studio.set_studio_id(await studio.resolve_studio_id())
-    identity = await read_in_band_identity(studio)
+    identity, datamodel = await read_in_band_identity(studio, with_datamodel=True)
     result: Dict[str, Any] = {
         "identity": identity,
         "studio_id": studio_id or studio.studio_id,
-        "datamodel": "Edit",
+        "datamodel": datamodel,
         "note": (
-            "GetDebugId identifies the DataModel root, not the process. Read it "
-            "in Edit mode; a play session reports a different value for the same "
-            "Studio. It does not survive a Studio restart: measured 0_186696 "
-            "before, 0_186502 after, same place and machine."
+            "GetDebugId identifies the DataModel root, not the process. Prefer "
+            "Edit when you need a session-stable discriminator; a play session "
+            "reports a different value for the same Studio. It does not survive "
+            "a Studio restart: measured 0_186696 before, 0_186502 after, same "
+            "place and machine."
         ),
     }
+    if datamodel != "Edit" and identity is not None:
+        result["warning"] = (
+            "Identity was read from %s because Edit was unavailable. This value "
+            "identifies the running session but is not the same debug_id Edit "
+            "reports; do not compare it across an Edit/play boundary."
+            % datamodel
+        )
     if identity is None:
         result["warning"] = (
-            "No tagged identity line in the console. The proxy may have "
-            "truncated output, or the code may not have run."
+            "No tagged identity line in any reachable datamodel. The proxy may "
+            "have truncated output, or the code may not have run."
         )
     return {
         "content": [{"type": "text", "text": json.dumps(result, indent=2)}],

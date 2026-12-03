@@ -3693,3 +3693,48 @@ studio 0_201860.
 
 **Settles against:** a report whose verdict is fail with an empty failures list,
 or one whose verdict is blocked while a play session actually ran.
+
+
+### extended_studio_identity works during play (2026-12-03)
+
+**The failure.** `extended_studio_identity` called `execute_luau` with
+`datamodel_type="Edit"` only. During a running play session the Edit datamodel
+is unavailable, so the tool raised `Edit datamodel is not available in Play mode`
+instead of returning identity. Observed live on ics dev place (0_201877,
+placeId 104454743123785) immediately after a timed-out playtest: `studio_identity`
+failed with that error while Studio was still settling out of play.
+
+**The fix.** `read_in_band_identity` now tries Edit first, then Server. It
+returns the identity and, when asked, which datamodel answered. The tool reports
+`datamodel` and warns when the value came from a play session, because play
+debug ids differ from Edit debug ids for the same Studio (measured, see the
+GetDebugId section above).
+
+**Settles against:** `extended_studio_identity` raising "Edit datamodel is not
+available in Play mode" while a play session is running and Server execute_luau
+can answer.
+
+
+### playtest_report schema (roblox-studio-mcp/playtest-report/v1, 2026-12-03)
+
+**Why a new schema.** The earlier go7-aligned report shape mixed useful signal
+with low-signal/redundant fields. Removed or demoted: `newFailures`
+(duplicated failure count), hardcoded `command`, `gates` as a fixed 2-3 id
+checklist, top-level `console`/totals duplication, and the implicit assumption
+that a single attempt can mean "flaky". Added: `verdict_reason`, per-attempt
+outcomes with their own verdict/errors/warnings, `summary` counts, explicit
+`config`, `place` identity, `signals` (protocol/console/exercised paths),
+and `limitations` that state what the run cannot prove (no timeout budget,
+single attempt, no protocol lines, timeout settling).
+
+**Verdict semantics.** `blocked` is terminal. `timeout`/ `fail` are attempt
+outcomes; later attempts may produce `flaky` (timeout-then-pass,
+fail-then-pass). `timeout` requires an explicit `timeout_seconds` budget
+because `run_tests` settles on `wait_seconds`; without a budget the verdict
+is unreachable.
+
+**Still missing / intentionally not claimed.** No live hung-Studio proof (unit
+seam only). No structured Roblox error classification beyond console/protocol
+lines. No assertion that console cleanliness means gameplay correctness.
+`root_path` filtering in grep still happens after the relay's 50-hit cap; a
+matching hit after the cap is invisible.

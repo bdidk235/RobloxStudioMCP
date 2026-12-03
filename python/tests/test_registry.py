@@ -74,8 +74,43 @@ class TestInBandIdentity(RegistryTestCase):
     async def test_reads_in_edit_mode(self):
         studio = FakeStudio(["MCPID\t0_1\tX\t0\t0"])
         await registry.read_in_band_identity(studio)
-        # A play session reports a different debug id, so this must be Edit.
+        # A play session reports a different debug id, so Edit is preferred.
         self.assertEqual(studio.executed[0]["datamodel_type"], "Edit")
+
+    async def test_falls_back_to_server_when_edit_is_unavailable(self):
+        studio = FakeStudio([])
+        seen = []
+
+        async def call(name, arguments=None):
+            arguments = arguments or {}
+            seen.append((name, arguments.get("datamodel_type")))
+            if name == "execute_luau":
+                if arguments.get("datamodel_type") == "Edit":
+                    raise MCPToolError("Edit datamodel is not available in Play mode")
+                return _console_with("MCPID\t0_77\tPlace1\t1\t2")
+            return _console_with()
+
+        studio.call = call
+        identity = await registry.read_in_band_identity(studio)
+        self.assertEqual(identity["debug_id"], "0_77")
+        self.assertIn(("execute_luau", "Edit"), seen)
+        self.assertIn(("execute_luau", "Server"), seen)
+
+    async def test_with_datamodel_reports_which_datamodel_answered(self):
+        studio = FakeStudio([])
+
+        async def call(name, arguments=None):
+            arguments = arguments or {}
+            if name == "execute_luau":
+                if arguments.get("datamodel_type") == "Edit":
+                    raise MCPToolError("Edit datamodel is not available in Play mode")
+                return _console_with("MCPID\t0_88\tPlace1\t0\t0")
+            return _console_with()
+
+        studio.call = call
+        identity, datamodel = await registry.read_in_band_identity(studio, with_datamodel=True)
+        self.assertEqual(identity["debug_id"], "0_88")
+        self.assertEqual(datamodel, "Server")
 
     async def test_tolerates_surrounding_quoting_and_noise(self):
         # get_console_output can leave the tool's own quoting in place, and a

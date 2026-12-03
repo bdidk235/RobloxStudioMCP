@@ -45,11 +45,12 @@ class StudioIdentityEcho(unittest.IsolatedAsyncioTestCase):
         client = _OneStudioClient([{'id': 'sid-1', 'name': 'Place1'}])
         seen = []
 
-        async def _read(studio):
+        async def _read(studio, with_datamodel=False):
             # The read must already hold the resolved id, or the echo and the
             # identity can name different Studios.
-            seen.append(studio.studio_id)
-            return {'debug_id': '0_206778', 'name': 'Place1'}
+            seen.append((studio.studio_id, with_datamodel))
+            ident = {'debug_id': '0_206778', 'name': 'Place1'}
+            return (ident, 'Edit') if with_datamodel else ident
 
         with mock.patch(
             'roblox_studio_mcp.extended.registry.read_in_band_identity', _read
@@ -58,7 +59,7 @@ class StudioIdentityEcho(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(out['content'][0]['text'])
         self.assertEqual(payload['studio_id'], 'sid-1')
         self.assertEqual(payload['identity']['debug_id'], '0_206778')
-        self.assertEqual(seen, ['sid-1'], 'the read must run on a pinned Studio')
+        self.assertEqual(seen, [('sid-1', True)], 'the read must run on a pinned Studio and ask which datamodel answered')
         self.assertEqual(
             [c[0] for c in client.calls],
             ['list_roblox_studios'],
@@ -69,7 +70,7 @@ class StudioIdentityEcho(unittest.IsolatedAsyncioTestCase):
         client = _OneStudioClient([])
         with mock.patch(
             'roblox_studio_mcp.extended.registry.read_in_band_identity',
-            mock.AsyncMock(return_value=None),
+            mock.AsyncMock(return_value=(None, None)),
         ):
             out = await es._call_studio_identity(client, {'studio_id': 'sid-9'})
         payload = json.loads(out['content'][0]['text'])

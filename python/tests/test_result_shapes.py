@@ -106,7 +106,7 @@ class ReturnShapesArePinned(unittest.TestCase):
         ("wait_for returns WaitVerdict", waiting.wait_for, waiting.WaitVerdict),
         ("load_skills returns List[Skill]", skills.load_skills, None),
         ("get_skill returns Skill", skills.get_skill, skills.Skill),
-        ("read_in_band_identity returns InBandIdentity|None", registry.read_in_band_identity, None),
+        ("read_in_band_identity returns InBandIdentity|None", registry.read_in_band_identity, registry.InBandIdentity),
         ("record returns RegistryEntry", registry.record, registry.RegistryEntry),
         ("resolve returns a discriminated union", registry.resolve, None),
         ("list_instances returns ListResult", registry.list_instances, registry.ListResult),
@@ -134,7 +134,22 @@ class ReturnShapesArePinned(unittest.TestCase):
                             f"{label}: payload {payload!r} is not a TypedDict",
                         )
                 else:
-                    self.assertIs(got, expected)
+                    # Accept the exact type, or a union whose TypedDict payloads
+                    # include it (e.g. Optional[T] or a legacy-compatible union).
+                    if got is expected:
+                        continue
+                    args = typing.get_args(got)
+                    payloads = [a for a in args if a is not type(None)]
+                    flat = []
+                    for pld in payloads:
+                        if typing.get_origin(pld) is tuple:
+                            flat.extend(a for a in typing.get_args(pld) if a is not type(None))
+                        else:
+                            flat.append(pld)
+                    self.assertIn(
+                        expected, flat,
+                        f"{label}: expected {expected!r} in {got!r}"
+                    )
 
     def test_none_of_them_is_a_bare_dict_any(self):
         """The specific hole. Every one of these used to be `Dict[str, Any]`."""
