@@ -32,7 +32,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # ubuntu-24.04, not ubuntu-latest: setup-python publishes 3.9 builds for
+        # Ubuntu 22.04 and 24.04 only, and `ubuntu-latest` is now 26.04, where the
+        # 3.9 job dies during setup - measured 2026-12-03, run 47066905665:
+        # "The version '3.9' with architecture 'x64' was not found for Ubuntu
+        # 26.04." The 3.12 job is fine on either, so the pin is only about the
+        # floor. Move it back when 3.9 is published for a newer LTS.
+        os: [windows-latest, ubuntu-24.04]
         # The floor and the newest interpreter, not every version between them.
         # 3.9 is the `requires-python` floor and 3.12 the newest classifier, so
         # both ends of the claim are exercised on both operating systems; the

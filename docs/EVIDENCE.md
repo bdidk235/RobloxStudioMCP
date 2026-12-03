@@ -3598,8 +3598,17 @@ macOS because three tests asserted a Linux host. That is fixed (`is_wsl` takes
 `host_platform`), and it is the argument *for* a Linux runner rather than against
 one - the defect was invisible on the host it was written on.
 
-So the matrix is `windows-latest` and `ubuntu-latest` at 3.9 and 3.12 - the floor
-and the newest interpreter; macOS is out. The macOS-specific code still runs on every job through fixtures; what is
+So the matrix is `windows-latest` and `ubuntu-24.04` at 3.9 and 3.12 - the floor
+and the newest interpreter; macOS is out.
+
+**`ubuntu-latest` is not usable for the floor.** It is Ubuntu 26.04, and
+setup-python publishes 3.9 builds for 22.04 and 24.04 only: run `47066905665`
+failed during setup with *"The version 3.9 with architecture x64 was not
+found for Ubuntu 26.04"*, while the three other jobs were green. The
+manifest confirms it - `platform_version` 22.04 and 24.04 for 3.9.25,
+none for 26.04 - so the Linux runner is pinned to `ubuntu-24.04`.
+
+The macOS-specific code still runs on every job through fixtures; what is
 lost is the host check itself, which `studio-bundle-probe.yml` covers manually.
 
 **Correction.** Before this, `ci.yml` carried a comment claiming a push to main
