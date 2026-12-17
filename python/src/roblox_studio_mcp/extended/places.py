@@ -251,7 +251,7 @@ def _http_get(
     except urllib.error.HTTPError as exc:
         try:
             body = exc.read()
-        except OSError:
+        except Exception:  # noqa: BLE001 - error body is optional; status is the fact
             body = b""
         return int(exc.code), body
     except (urllib.error.URLError, OSError) as exc:
