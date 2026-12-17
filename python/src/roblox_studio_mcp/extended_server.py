@@ -91,10 +91,10 @@ _STEERS: Dict[str, str] = {
         "if any one edit is invalid, and does not read the target first."
     ),
     "execute_luau": (
-        "NOTE: prefer extended_execute_luau_from_file when the code lives in a "
-        "file. Pass datamodel_type either way: the default is Edit, Client is "
-        "where PlayerGui and live GUI geometry live, and Client/Server exist "
-        "only while playing."
+        "NOTE: prefer extended_execute_luau_from_file for file code. Pass "
+        "datamodel_type (default Edit; Client/Server only while playing; "
+        "Client for PlayerGui). Read extended_skill rsx-transport for "
+        "return/size/shape traps."
     ),
     "screen_capture": (
         "NOTE: prefer extended_capture when the pixels are the measurement - "
@@ -922,11 +922,11 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_execute_luau_from_file",
             description=(
-                "execute_luau with the code read from a local .luau file, for "
-                "anything too long to inline in a tool call. Path is confined "
-                "to the server's file root. datamodel_type defaults to Edit; "
-                "Client and Server exist only while playing (get_studio_state "
-                "lists what is available), and PlayerGui is Client-only."
+                "execute_luau with code read from a local .luau file (for long "
+                "code). Confined to server file root. datamodel_type default "
+                "Edit; Client/Server only while playing (get_studio_state); "
+                "PlayerGui is Client-only. Read extended_skill rsx-transport "
+                "before bulk/structured returns (truncation + array mangling)."
             ),
             input_schema={
                 "type": "object",

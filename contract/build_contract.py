@@ -88,10 +88,10 @@ _STEERS: Tuple[Tuple[str, str], ...] = (
     ),
     (
         "execute_luau",
-        "NOTE: prefer extended_execute_luau_from_file when the code lives in a "
-        "file. Pass datamodel_type either way: the default is Edit, Client is "
-        "where PlayerGui and live GUI geometry live, and Client/Server exist "
-        "only while playing.",
+        "NOTE: prefer extended_execute_luau_from_file for file code. Pass "
+        "datamodel_type (default Edit; Client/Server only while playing; "
+        "Client for PlayerGui). Read extended_skill rsx-transport for "
+        "return/size/shape traps.",
     ),
     (
         "screen_capture",
