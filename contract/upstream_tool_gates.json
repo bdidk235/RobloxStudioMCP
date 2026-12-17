@@ -20,7 +20,7 @@
   },
   "tool_count": 57,
   "gated_count": 24,
-  "relayed_count": 41,
+  "relayed_count": 44,
   "tools": {
     "ask_for_input": {
       "internal_name": "AskInput",
@@ -88,11 +88,11 @@
       "registry_gated_by": [
         {
           "gate": "FFlagAssistantListPluginGuisTool",
-          "default": null
+          "default": true
         },
         {
           "gate": "FFlagAssistantCapturePluginGuiTool",
-          "default": false
+          "default": true
         }
       ],
       "relay": {
@@ -100,15 +100,15 @@
         "external": [
           {
             "gate": "FFlagAssistantListPluginGuisTool",
-            "default": null
+            "default": true
           },
           {
             "gate": "FFlagAssistantCapturePluginGuiTool",
-            "default": false
+            "default": true
           }
         ]
       },
-      "relayed": false
+      "relayed": true
     },
     "character_navigation": {
       "internal_name": "CharacterNavigation",
@@ -223,20 +223,20 @@
       "registry_gated_by": [
         {
           "gate": "FFlagAssistantAvatarGenTool",
-          "default": null
+          "default": true
         }
       ],
       "relay": {
         "internal": [
           {
             "gate": "FFlagAssistantAvatarGenTool",
-            "default": null
+            "default": true
           }
         ],
         "external": [
           {
             "gate": "FFlagAssistantAvatarGenTool",
-            "default": null
+            "default": true
           }
         ]
       },
@@ -378,7 +378,7 @@
       "registry_gated_by": [
         {
           "gate": "FFlagAssistantMcpListPlaceTool",
-          "default": null
+          "default": true
         }
       ],
       "relay": {
@@ -386,11 +386,11 @@
         "external": [
           {
             "gate": "FFlagAssistantMcpListPlaceTool",
-            "default": null
+            "default": true
           }
         ]
       },
-      "relayed": false
+      "relayed": true
     },
     "list_plugin_actions": {
       "internal_name": "ListPluginActions",
@@ -423,24 +423,24 @@
       "registry_gated_by": [
         {
           "gate": "FFlagAssistantListPluginGuisTool",
-          "default": null
+          "default": true
         }
       ],
       "relay": {
         "internal": [
           {
             "gate": "FFlagAssistantListPluginGuisTool",
-            "default": null
+            "default": true
           }
         ],
         "external": [
           {
             "gate": "FFlagAssistantListPluginGuisTool",
-            "default": null
+            "default": true
           }
         ]
       },
-      "relayed": false
+      "relayed": true
     },
     "list_roblox_studios": {
       "internal_name": "ListRobloxStudios",

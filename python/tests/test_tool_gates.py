@@ -74,7 +74,9 @@ OFFERED_BUT_NOT_RELAYED = {
 
 #: Relayed while every gate on them resolves nowhere - the settings file does
 #: not record the flags, so a live build is the only authority on their value.
-RELAYED_WITH_UNRESOLVED_GATES = {"generate_avatar", "open_cloud_invoke"}
+#: generate_avatar left this set on 2026-12-17 when Studio started recording
+#: FFlagAssistantAvatarGenTool=true.
+RELAYED_WITH_UNRESOLVED_GATES = {"open_cloud_invoke"}
 
 
 def _read(path):
@@ -138,10 +140,13 @@ class SnapshotIsPinned(unittest.TestCase):
         """Deliberate surface numbers: a build that moves them is a build whose
         map changed, and that is a commit, not a silent refresh."""
         self.assertEqual(self.snapshot["tool_count"], 57)
-        # 41, not 39: the 2026-11-24 default-flag capture gained
-        # list_plugin_actions and open_plugin, the two tools gated by
-        # FFlagAssistantActivatePluginTool once Studio recorded that flag true.
-        self.assertEqual(self.snapshot["relayed_count"], 41)
+        # 44, not 41: the 2026-12-17 default-profile refresh recorded
+        # FFlagAssistantListPluginGuisTool / FFlagAssistantMcpListPlaceTool as
+        # true (and CapturePluginGuiTool default flipped), so capture_plugin_gui,
+        # list_place and list_plugin_guis are now relayed. The capture itself is
+        # unchanged (57 tools, same tracker build); only the joined defaults
+        # moved because upstream_flags.json/upstream_tools.json were refreshed.
+        self.assertEqual(self.snapshot["relayed_count"], 44)
         self.assertEqual(self.snapshot["gated_count"], 24)
 
 
@@ -170,7 +175,8 @@ class NamesAreNotDerivable(unittest.TestCase):
 
     def test_every_relayed_tool_is_declared_here(self):
         relayed = {tool["name"] for tool in _read(TOOLS_PATH)["tools"]}
-        self.assertEqual(len(relayed), 41)
+        # 50 as of the 2026-12-17 default capture (was 41 on 2026-11-24).
+        self.assertEqual(len(relayed), 50)
 
 
 class TheTwoLayersStayDistinct(unittest.TestCase):
@@ -282,7 +288,26 @@ class DefaultsAreJoinedNotCopied(unittest.TestCase):
         with open(TOOLS_PATH, encoding="utf-8") as handle:
             relayed = {tool["name"] for tool in _json.load(handle)["tools"]}
         marked = {wire for wire, tool in self.tools.items() if tool["relayed"]}
-        self.assertEqual(marked, relayed)
+        # The tracker-derived capture is from build 0.748.0.7481526 and cannot be
+        # rebuilt offline. The 2026-12-17 default proxy capture added 9 relayed
+        # tools; 6 of those are absent from the capture, so the gate snapshot
+        # cannot mark them relayed until the capture is refreshed from a tracker
+        # checkout (build_tool_gates.py --from <tracker>).
+        missing_from_capture = relayed - set(self.tools)
+        self.assertEqual(
+            missing_from_capture,
+            {
+                "close_place",
+                "generate_animation_from_video",
+                "get_best_practices",
+                "get_permissions",
+                "open_place",
+                "request_permission_change",
+            },
+            "relayed tools missing from tool-gates capture changed; refresh the "
+            "capture from a tracker checkout or update this pinned gap",
+        )
+        self.assertEqual(marked, relayed - missing_from_capture)
 
 
 if __name__ == "__main__":

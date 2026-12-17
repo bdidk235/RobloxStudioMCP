@@ -1,12 +1,12 @@
 {
   "_comment": "The upstream (relayed) tool surface, captured from a live tools/list through the StudioMCP proxy. Trust label: proxied_upstream - owned by Roblox Studio, not this repo, so it is graded, not asserted byte-for-byte. Refresh after a Studio update with `python contract/build_upstream.py --live` (writes this file and contract/upstream_live_dump.json together), and check any time with `python -m roblox_studio_mcp.doctor` - step 4 grades this file against the live list. Generated file; do not hand-edit.",
   "trust": "proxied_upstream",
-  "captured": "2026-11-24",
+  "captured": "2026-12-17",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
   "overrides": "absent",
   "profile": "default",
-  "tool_count": 41,
-  "description_chars_total": 33695,
+  "tool_count": 50,
+  "description_chars_total": 46090,
   "tools": [
     {
       "name": "auto_setup_avatar",
@@ -16,6 +16,9 @@
       ],
       "properties": {
         "align_front_angle": {
+          "type": "boolean"
+        },
+        "async": {
           "type": "boolean"
         },
         "classifications": {
@@ -30,6 +33,9 @@
         },
         "instance_path": {
           "type": "string"
+        },
+        "non_humanoid_rigging": {
+          "type": "boolean"
         },
         "r15_plus": {
           "type": "boolean"
@@ -48,6 +54,23 @@
           "type": "string"
         }
       }
+    },
+    {
+      "name": "capture_plugin_gui",
+      "description_chars": 120,
+      "required": [
+        "plugin_gui_id",
+        "studio_id"
+      ],
+      "properties": {
+        "plugin_gui_id": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
     },
     {
       "name": "character_navigation",
@@ -80,6 +103,18 @@
         },
         "z": {
           "type": "number"
+        }
+      }
+    },
+    {
+      "name": "close_place",
+      "description_chars": 403,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "studio_id": {
+          "type": "string"
         }
       }
     },
@@ -134,7 +169,7 @@
     },
     {
       "name": "execute_luau",
-      "description_chars": 1108,
+      "description_chars": 1340,
       "required": [
         "code",
         "datamodel_type",
@@ -149,11 +184,15 @@
           "enum": [
             "Edit",
             "Client",
-            "Server"
+            "Server",
+            "Standalone"
           ]
         },
         "studio_id": {
           "type": "string"
+        },
+        "timeout": {
+          "type": "number"
         }
       }
     },
@@ -161,9 +200,16 @@
       "name": "generate_animation",
       "description_chars": 293,
       "required": [
+        "datamodel_type",
         "studio_id"
       ],
       "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit"
+          ]
+        },
         "duration": {
           "type": "number"
         },
@@ -182,6 +228,32 @@
       }
     },
     {
+      "name": "generate_animation_from_video",
+      "description_chars": 354,
+      "required": [
+        "datamodel_type",
+        "studio_id",
+        "video_path"
+      ],
+      "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit"
+          ]
+        },
+        "instance_path": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        },
+        "video_path": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "generate_avatar",
       "description_chars": 535,
       "required": [
@@ -189,6 +261,12 @@
         "textPrompt"
       ],
       "properties": {
+        "async": {
+          "type": "boolean"
+        },
+        "attachedImageUri": {
+          "type": "string"
+        },
         "avatarName": {
           "type": "string"
         },
@@ -199,7 +277,8 @@
           "type": "string",
           "enum": [
             "npc",
-            "modesty"
+            "modesty",
+            "platform"
           ]
         },
         "r15Plus": {
@@ -292,14 +371,16 @@
     },
     {
       "name": "generate_mesh",
-      "description_chars": 49,
+      "description_chars": 1039,
       "required": [
-        "studio_id",
-        "textPrompt"
+        "studio_id"
       ],
       "properties": {
         "async": {
           "type": "boolean"
+        },
+        "hintImage": {
+          "type": "string"
         },
         "maxTriangles": {
           "type": "number"
@@ -328,7 +409,7 @@
     },
     {
       "name": "generate_procedural_model",
-      "description_chars": 1206,
+      "description_chars": 1187,
       "required": [
         "prompt",
         "studio_id"
@@ -366,6 +447,9 @@
         "studio_id"
       ],
       "properties": {
+        "async": {
+          "type": "boolean"
+        },
         "boundingBoxPosition": {
           "type": "object"
         },
@@ -389,17 +473,22 @@
     },
     {
       "name": "generate_texture",
-      "description_chars": 154,
+      "description_chars": 860,
       "required": [
-        "studio_id",
-        "textPrompt"
+        "studio_id"
       ],
       "properties": {
+        "async": {
+          "type": "boolean"
+        },
         "hintImage": {
-          "type": "object"
+          "type": "string"
         },
         "instance_path": {
           "type": "string"
+        },
+        "keepExistingUv": {
+          "type": "boolean"
         },
         "model": {
           "type": "string",
@@ -417,6 +506,25 @@
       }
     },
     {
+      "name": "get_best_practices",
+      "description_chars": 3876,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "area": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
+    },
+    {
       "name": "get_console_output",
       "description_chars": 50,
       "required": [
@@ -430,8 +538,24 @@
       "read_only": true
     },
     {
+      "name": "get_permissions",
+      "description_chars": 608,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "experience_id": {
+          "type": "integer"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
+    },
+    {
       "name": "get_roblox_skill",
-      "description_chars": 345,
+      "description_chars": 334,
       "required": [
         "skill_name",
         "studio_id"
@@ -539,6 +663,48 @@
       "read_only": true
     },
     {
+      "name": "list_place",
+      "description_chars": 216,
+      "required": [
+        "source",
+        "studio_id"
+      ],
+      "properties": {
+        "group_id": {
+          "type": "integer"
+        },
+        "page_index": {
+          "type": "integer"
+        },
+        "page_size": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "recent",
+            "local",
+            "mine",
+            "group",
+            "shared",
+            "groups",
+            "templates",
+            "universe_places"
+          ]
+        },
+        "studio_id": {
+          "type": "string"
+        },
+        "universe_id": {
+          "type": "integer"
+        }
+      },
+      "read_only": true
+    },
+    {
       "name": "list_plugin_actions",
       "description_chars": 238,
       "required": [
@@ -552,8 +718,21 @@
       "read_only": true
     },
     {
+      "name": "list_plugin_guis",
+      "description_chars": 152,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "studio_id": {
+          "type": "string"
+        }
+      },
+      "read_only": true
+    },
+    {
       "name": "list_roblox_skills",
-      "description_chars": 2842,
+      "description_chars": 3261,
       "required": [
         "studio_id"
       ],
@@ -566,14 +745,14 @@
     },
     {
       "name": "list_roblox_studios",
-      "description_chars": 829,
+      "description_chars": 1052,
       "required": [],
       "properties": {},
       "read_only": true
     },
     {
       "name": "multi_edit",
-      "description_chars": 1599,
+      "description_chars": 1831,
       "required": [
         "datamodel_type",
         "edits",
@@ -604,7 +783,7 @@
     },
     {
       "name": "open_cloud_invoke",
-      "description_chars": 2653,
+      "description_chars": 3693,
       "required": [
         "endpoint",
         "method",
@@ -613,6 +792,13 @@
       "properties": {
         "body": {
           "type": "string"
+        },
+        "bodyEncoding": {
+          "type": "string",
+          "enum": [
+            "json",
+            "multipart"
+          ]
         },
         "endpoint": {
           "type": "string"
@@ -637,6 +823,27 @@
         },
         "studio_id": {
           "type": "string"
+        }
+      }
+    },
+    {
+      "name": "open_place",
+      "description_chars": 237,
+      "required": [
+        "studio_id"
+      ],
+      "properties": {
+        "file_path": {
+          "type": "string"
+        },
+        "place_id": {
+          "type": "integer"
+        },
+        "studio_id": {
+          "type": "string"
+        },
+        "universe_id": {
+          "type": "integer"
         }
       }
     },
@@ -670,6 +877,39 @@
       }
     },
     {
+      "name": "request_permission_change",
+      "description_chars": 873,
+      "required": [
+        "reason",
+        "studio_id"
+      ],
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items_type": "object"
+        },
+        "experience_id": {
+          "type": "integer"
+        },
+        "http_domains": {
+          "type": "array",
+          "items_type": "string"
+        },
+        "permission": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "studio_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
       "name": "save_place",
       "description_chars": 1330,
       "required": [
@@ -686,9 +926,10 @@
     },
     {
       "name": "screen_capture",
-      "description_chars": 468,
+      "description_chars": 665,
       "required": [
         "capture_id",
+        "datamodel_type",
         "studio_id"
       ],
       "properties": {
@@ -698,6 +939,13 @@
         },
         "capture_id": {
           "type": "string"
+        },
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit",
+            "Client"
+          ]
         },
         "look_at_position": {
           "type": "array",
@@ -869,7 +1117,8 @@
           "enum": [
             "Edit",
             "Client",
-            "Server"
+            "Server",
+            "Standalone"
           ]
         },
         "head_limit": {
@@ -895,7 +1144,7 @@
     },
     {
       "name": "segment_mesh",
-      "description_chars": 237,
+      "description_chars": 383,
       "required": [
         "parts",
         "studio_id"
@@ -971,7 +1220,7 @@
     },
     {
       "name": "submit_feedback",
-      "description_chars": 855,
+      "description_chars": 1483,
       "required": [
         "feedback",
         "studio_id"
@@ -1004,7 +1253,7 @@
     },
     {
       "name": "user_keyboard_input",
-      "description_chars": 134,
+      "description_chars": 389,
       "required": [
         "actions",
         "datamodel_type",
@@ -1018,8 +1267,12 @@
         "datamodel_type": {
           "type": "string",
           "enum": [
-            "Client"
+            "Client",
+            "Edit"
           ]
+        },
+        "plugin_gui_id": {
+          "type": "string"
         },
         "studio_id": {
           "type": "string"
@@ -1028,7 +1281,7 @@
     },
     {
       "name": "user_mouse_input",
-      "description_chars": 348,
+      "description_chars": 866,
       "required": [
         "actions",
         "datamodel_type",
@@ -1042,8 +1295,12 @@
         "datamodel_type": {
           "type": "string",
           "enum": [
-            "Client"
+            "Client",
+            "Edit"
           ]
+        },
+        "plugin_gui_id": {
+          "type": "string"
         },
         "studio_id": {
           "type": "string"
@@ -1097,6 +1354,6 @@
   "proxy": {
     "name": "RobloxStudio",
     "version": "1.0.0",
-    "build": "StudioMCP 1.0.0 (1bee6fb)"
+    "build": "StudioMCP 1.0.0 (371eb88)"
   }
 }

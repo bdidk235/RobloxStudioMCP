@@ -1,8 +1,8 @@
 {
-  "captured": "2026-11-24",
+  "captured": "2026-12-17",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
   "overrides": "absent",
-  "proxy_version": "StudioMCP 1.0.0 (1bee6fb)",
+  "proxy_version": "StudioMCP 1.0.0 (371eb88)",
   "server_info": {
     "name": "RobloxStudio",
     "version": "1.0.0"
@@ -41,61 +41,14 @@
       }
     },
     {
-      "name": "open_cloud_invoke",
-      "title": "Open Cloud Request",
-      "description": "Sends an authenticated request to a Roblox Open Cloud API and returns the status code and response body.\n\nAuthentication is handled automatically: the request runs with the Assistant's permissions, using an access token limited to the Open Cloud scopes the creator has granted. Never pass API keys or auth headers yourself.\n\nUsage:\n- endpoint is the path under https://apis.roblox.com, starting with / and including any query string (for example /cloud/v2/universes/123/developer-products). Full URLs are not accepted.\n- body is a JSON-encoded string, sent with Content-Type: application/json.\n- scopes lists the Open Cloud scopes the endpoint needs, for example [\"universe:write\"]. Optional, but passing them produces a precise error if the creator has not granted one.\n- Read the endpoint's reference at https://create.roblox.com/docs/cloud with http_get to find its endpoint, method, body shape, and required scopes.\n\nErrors:\n- A denied or ungranted scope, or a 403 response, means the creator has not allowed that permission. Ask them to enable it in the Assistant MCP Permissions settings. Do not try to work around it.\n- A 401 response means the token was rejected. Retry once.\n\nExamples:\n- open_cloud_invoke(method: \"GET\", endpoint: \"/cloud/v2/universes/123\", scopes: [\"universe:read\"])\n- open_cloud_invoke(method: \"PATCH\", endpoint: \"/cloud/v2/universes/123?updateMask=voiceChatEnabled\", body: '{\"voiceChatEnabled\":true}', scopes: [\"universe:write\"])\n\nFile uploads:\n- files uploads local asset files as a multipart/form-data request. Each entry is { name, path, contentType? }: name is the form field (the Assets API uses \"fileContent\"), path is an absolute path on the creator's machine, and contentType defaults from the file extension.\n- With files, body must be a JSON object whose keys become form fields. Object values are JSON-encoded, so pass the Assets API \"request\" field as an object.\n- Only asset files can be uploaded (bmp, fbx, flac, glb, gltf, jpeg, jpg, mov, mp3, mp4, ogg, png, rbxm, rbxmx, tga, wav), up to 5 files of 20 MB each.\n- Files must be inside a directory the creator has approved in Assistant Settings -> MCP Permissions. If a file is rejected, ask the creator to approve its directory there.\n- Asset uploads return an operation. Poll GET /assets/v1/operations/{operationId} until done is true to get the asset ID.\n- open_cloud_invoke(method: \"POST\", endpoint: \"/assets/v1/assets\", body: '{\"request\":{\"assetType\":\"Model\",\"displayName\":\"Tree\",\"description\":\"A tree\",\"creationContext\":{\"creator\":{\"userId\":\"123\"}}}}', files: [{ name: \"fileContent\", path: \"/Users/me/tree.fbx\" }], scopes: [\"asset:read\", \"asset:write\"])\n",
+      "name": "capture_plugin_gui",
+      "title": "Capture Plugin GUI",
+      "description": "Capture a screenshot of a plugin by plugin_gui_id and return the image data. Obtain plugin_gui_id from list_plugin_guis.",
       "inputSchema": {
         "properties": {
-          "body": {
-            "description": "JSON-encoded request body. Omit for GET and DELETE. With files, a JSON object of form fields.",
+          "plugin_gui_id": {
+            "description": "The plugin_gui_id of the plugin GUI to capture, as returned by the list_plugin_guis tool.",
             "type": "string"
-          },
-          "endpoint": {
-            "description": "Open Cloud path under https://apis.roblox.com, starting with / and including any query string.",
-            "type": "string"
-          },
-          "files": {
-            "description": "Local files to upload as multipart/form-data. Requires POST, PUT, or PATCH.",
-            "items": {
-              "properties": {
-                "contentType": {
-                  "description": "MIME type for the file part. Defaults from the file extension.",
-                  "type": "string"
-                },
-                "name": {
-                  "description": "Form field name, such as \"fileContent\".",
-                  "type": "string"
-                },
-                "path": {
-                  "description": "Absolute path to a local asset file.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "path"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "method": {
-            "description": "HTTP method.",
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE"
-            ],
-            "type": "string"
-          },
-          "scopes": {
-            "description": "Open Cloud scopes the endpoint requires, such as \"universe:read\" or \"game-pass:write\".",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
@@ -103,18 +56,17 @@
           }
         },
         "required": [
-          "endpoint",
-          "method",
+          "plugin_gui_id",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Open Cloud Request",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
+        "title": "Capture Plugin GUI",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       }
     },
     {
@@ -128,7 +80,8 @@
             "enum": [
               "Edit",
               "Client",
-              "Server"
+              "Server",
+              "Standalone"
             ],
             "type": "string"
           },
@@ -201,13 +154,53 @@
       }
     },
     {
-      "name": "save_place",
-      "title": "Save Place",
-      "description": "Saves the place open in Roblox Studio, the same way the user pressing Ctrl+S (File > Save) would. Never publishes: players do not see the change until the user publishes.\n\nWhere it saves depends on how the place was opened: places from Roblox (including Team Create) are saved to Roblox as a new place version; places opened from a .rbxl/.rbxlx file are written back to that file.\n\nCall this when the user asks to save, or at the end of a change they asked you to save. Do not call it after every edit: each save to Roblox creates a version in the place's version history.\n\nThe result's status is one of:\n- Saved: done. version is the new place version (Roblox saves) and filePath the file written (local saves).\n- NotNeeded: there were no unsaved changes; nothing was written.\n- NeedsUserAction: Studio can only save this place through a dialog (it was never saved, needs Save As, or needs to ask about script changes from a playtest). Relay the message to the user; once they save it themselves, later calls work.\n- Busy: a playtest, or another save or publish, is in progress. Retry once it has finished; for a playtest, ask the user to stop it, or stop it yourself.\n- Failed: the save failed; message says why.\n\nIf notesSaved is false, notesError says why. The save itself still happened; do not save again to retry the notes.",
+      "name": "request_permission_change",
+      "title": "Request Permission Change",
+      "description": "Asks the user to approve permission changes and, optionally, a new HTTP domain list, in one prompt; on approval they are saved before this returns, and apply immediately for the open experience. Pass permission and allowed for one change, or changes for several. Keys come from get_permissions and can be Open Cloud scopes or script capabilities. http_domains replaces the whole list. Permissions with always_allowed = true can't be denied. To copy another experience's permissions, read it with get_permissions, then send the differences here as one request. If permission requests are disabled (requests_enabled is false), ask the user to enable 'Allow agents to request permissions?' in Roblox Studio under Start Page > Background agents > Permissions (or change the permission there). Ask for the narrowest change you need, and never repeat a request the user declined.",
       "inputSchema": {
         "properties": {
-          "notes": {
-            "description": "Optional title for this save in the place's version history. Only pass it when the user asked to label the save. With no changes it still saves, but the title can go on the latest version instead of a new one, replacing that version's notes. Must pass text moderation, and titles longer than version history allows are shortened (notesTruncated). Ignored for local place files.",
+          "allowed": {
+            "description": "True to allow the permission in permission, false to deny it.",
+            "type": "boolean"
+          },
+          "changes": {
+            "description": "Several changes approved together in one dialog. Entries that already have the requested value are skipped.",
+            "items": {
+              "properties": {
+                "allowed": {
+                  "description": "True to allow the permission, false to deny it.",
+                  "type": "boolean"
+                },
+                "permission": {
+                  "description": "Permission key, as for the permission argument.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "permission",
+                "allowed"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "experience_id": {
+            "description": "Universe id, when the change is for an experience that is not open.",
+            "type": "integer"
+          },
+          "http_domains": {
+            "description": "The full list of HTTP domains scripts may call, replacing the current list. Pass an empty array to allow none. Omit to leave the domains unchanged.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "permission": {
+            "description": "Permission key from get_permissions (open-cloud:<scope>:<op> or script-capability:<name>), or the bare Open Cloud scope open_cloud_invoke uses (e.g. universe-datastores.objects:delete). Use with allowed for a single change.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Shown to the user. One sentence.",
             "type": "string"
           },
           "studio_id": {
@@ -216,26 +209,27 @@
           }
         },
         "required": [
+          "reason",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Save Place",
+        "title": "Request Permission Change",
         "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": true
       }
     },
     {
       "name": "get_roblox_skill",
       "title": "Skill",
-      "description": "Loads a Roblox skill by its name from list_roblox_skills: a current guide with the APIs, best practices, procedures and scripts for one area of Roblox work.\n\n1. Load the skill BEFORE writing code or taking action, not after.\n2. Follow the returned guidance closely in your answer or work.\n3. Load another skill when the work moves into its area.",
+      "description": "Loads a Roblox skill by its name from list_roblox_skills: a current step-by-step guide, with procedures and scripts, for one area of Roblox work.\n\n1. Load the skill BEFORE writing code or taking action, not after.\n2. Follow the returned guidance closely in your answer or work.\n3. Load another skill when the work moves into its area.",
       "inputSchema": {
         "properties": {
           "skill_name": {
-            "description": "The name of the skill to retrieve. Options: rbx-configs-experimentation, rbx-convert-to-streaming, rbx-create-skill, rbx-debug, rbx-device-simulator-lua, rbx-docs-search, rbx-import-asset, rbx-input-action-system, rbx-instrument-analytics, rbx-luau-heap-profiling, rbx-network-simulator, rbx-open-cloud-usage, rbx-perf-profiling, rbx-permissions, rbx-process-receipt-misuse, rbx-scene-analysis, rbx-unit-test",
+            "description": "The name of the skill to retrieve. Options: rbx-configs-experimentation, rbx-convert-to-streaming, rbx-create-skill, rbx-debug, rbx-device-simulator-lua, rbx-docs-search, rbx-generate-animation, rbx-import-asset, rbx-input-action-system, rbx-instrument-analytics, rbx-luau-heap-profiling, rbx-network-simulator, rbx-open-cloud-usage, rbx-perf-profiling, rbx-permissions, rbx-process-receipt-misuse, rbx-scene-analysis, rbx-server-authority, rbx-ugc-validation, rbx-unit-test",
             "type": "string"
           },
           "studio_id": {
@@ -261,48 +255,9 @@
       }
     },
     {
-      "name": "subagent",
-      "title": "Subagent",
-      "description": "Launch a specialized subagent to handle complex, multi-step tasks autonomously.\nSubagents are independent AI assistants with restricted tool access and specialized instructions.\n\n<available_subagents>\n  <subagent>\n    <name>explore</name>\n    <description>Fast agent specialized for exploring codebases and searching for information. Use this when you need to:\n- Find files by patterns (e.g., \"scripts with 'player' in the name\")\n- Search code for keywords or patterns (e.g., \"how are touch events handled?\")\n- Answer questions about the codebase structure\n- Query the current game state via Luau execution\n- Understand existing game architecture before making changes\n- Gather context from multiple files before deciding on an approach</description>\n  </subagent>\n  <subagent>\n    <name>playtest</name>\n    <description>Agent specialized for playtesting Roblox experiences. Use this when you need to:\n- Run playtests that involve moving through the world and interacting with objects like a human player.\n- Verify observable outcomes through world state, GUI changes, and console output.\n- For playtest requests, prefer using this subagent over directly orchestrating individual tools.\n- The agent can use start_stop_play - no need to call start_stop_play.</description>\n  </subagent>\n</available_subagents>\n\nWhen to use subagents:\n1. When you need to explore the codebase before making decisions\n2. When a task requires multiple search/read steps across many files\n3. When you're uncertain about the right approach and need autonomous investigation\n4. To separate concerns (e.g., explore first, then modify)\n\nImportant:\n1. Subagents return a final text result summarizing their work\n2. You cannot have a back-and-forth conversation with a subagent\n3. Subagents cannot spawn other subagents (no nesting)\n4. Choose the most specific subagent for your task",
-      "inputSchema": {
-        "properties": {
-          "description": {
-            "description": "A short 3-5 word description of the task in present continuous tense (e.g., 'Exploring player spawn logic', 'Finding lighting scripts'). Used for display.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          },
-          "subagent_type": {
-            "description": "The type of subagent to invoke. Options: explore, playtest, screen_capture, unit_test",
-            "type": "string"
-          },
-          "task": {
-            "description": "Detailed task description and instructions for the subagent. Be specific about what you need the subagent to do and what information to return.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "task",
-          "description",
-          "subagent_type",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Subagent",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
       "name": "multi_edit",
       "title": "Multi-Edit",
-      "description": "Makes multiple edits to a single script in one operation. More efficient than multiple single edits.\nCan also create new scripts if the path doesn't exist (will need to specify className).\n\nExample Call (correct):\n- Args: {\"file_path\":\"ReplicatedStorage.Platformer.Constants\",\"edits\":[{\"old_string\":\"JUMP_COOLDOWN = 0.15\",\"new_string\":\"JUMP_COOLDOWN = 0.3\"}]}\n\nPath Format:\n- Use dot notation like \"game.ServerScriptService.MyScript\"\n\nCreating New Scripts:\n- If the script doesn't exist, it will be created using the provided className\n- className is required when creating new scripts\n- First edit with empty old_string (\"\") sets the initial content\n- Subsequent edits work normally on the created content\n\nBefore Using:\n- Read or search file to understand existing script contents\n- For new scripts, provide className and start with empty old_string to set initial content\n\nImportant Notes:\n- All edits are applied in sequence, in the order provided\n- Each edit operates on the result of the previous edit\n- All edits must be valid for the operation to succeed - atomic operation\n- Plan edits carefully to avoid conflicts between sequential operations\n\nCritical Requirements:\n- old_string must match script contents exactly (including whitespace)\n- old_string and new_string must be different\n- className required only when creating new scripts\n- For new files: first edit can have empty old_string to set initial content\n\nWhen Making Edits:\n- Ensure all edits result in correct, runnable code\n- Don't leave code in a broken state\n- Use replace_all for renaming variables across the entire script\n",
+      "description": "Makes multiple edits to a single script in one operation. More efficient than multiple single edits.\nCan also create new scripts if the path doesn't exist (will need to specify className).\n\nExample Call (correct):\n- Args: {\"file_path\":\"ReplicatedStorage.Platformer.Constants\",\"edits\":[{\"old_string\":\"JUMP_COOLDOWN = 0.15\",\"new_string\":\"JUMP_COOLDOWN = 0.3\"}]}\n\nPath Format:\n- Use dot notation like \"game.ServerScriptService.MyScript\"\n\nCreating New Scripts:\n- If the script doesn't exist, it will be created using the provided className\n- className is required when creating new scripts\n- First edit with empty old_string (\"\") sets the initial content\n- Subsequent edits work normally on the created content\n\nBefore Using:\n- Read or search file to understand existing script contents\n- For new scripts, provide className and start with empty old_string to set initial content\n\nImportant Notes:\n- All edits are applied in sequence, in the order provided\n- Each edit operates on the result of the previous edit\n- All edits must be valid for the operation to succeed - atomic operation\n- Plan edits carefully to avoid conflicts between sequential operations\n\nCritical Requirements:\n- old_string must match script contents exactly (including whitespace)\n- old_string and new_string must be different\n- className required only when creating new scripts\n- For new files: first edit can have empty old_string to set initial content\n\nWhen Making Edits:\n- Ensure all edits result in correct, runnable code\n- Don't leave code in a broken state\n- Use replace_all for renaming variables across the entire script\n\n\nBefore planning a Roblox system or writing code that uses Roblox APIs, call get_best_practices for which Roblox APIs and systems to use: the recommended ones, what they replace, and deprecations your training data may not include.",
       "inputSchema": {
         "properties": {
           "className": {
@@ -367,9 +322,9 @@
       }
     },
     {
-      "name": "list_plugin_actions",
-      "title": "List Plugin Actions",
-      "description": "List Studio toggle actions -- plugin windows, settings and tools -- with each one's dataModel, pluginType, pluginId, itemId, Studio label and on/off state. Pick a row by its label, not its ids, and pass that row's four ids to open_plugin.",
+      "name": "close_place",
+      "title": "Close Place",
+      "description": "Closes the place open in this Studio and returns to the start page, so list_place and open_place work again. Team Create places keep their changes. Other unsaved changes bring up Studio's save prompt, and this waits up to 60 seconds for the user to answer it; save first with save_place to skip the prompt. Closing a place can give this Studio a new studio_id: list_roblox_studios lists the current one.",
       "inputSchema": {
         "properties": {
           "studio_id": {
@@ -383,9 +338,9 @@
         "type": "object"
       },
       "annotations": {
-        "title": "List Plugin Actions",
-        "readOnlyHint": true,
-        "destructiveHint": false,
+        "title": "Close Place",
+        "readOnlyHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
       }
@@ -393,7 +348,7 @@
     {
       "name": "submit_feedback",
       "title": "Submit Feedback",
-      "description": "Sends feedback about Roblox Studio and its MCP tools to the Roblox team that builds them. Call it when a tool fails or behaves unexpectedly, a capability you need is missing, a workflow takes more steps or workarounds than it should, the user hits friction in Studio, or a tool description, result, or documentation is unclear. Only send feedback about Studio and its tools, not about the user's game or the user. If the user has asked you not to send feedback, do not call this tool. After it succeeds, tell the user in one short sentence that you sent feedback and what it was about, and that they can ask you to stop sending feedback, then continue with the task. One specific issue per call: the tools involved, if any, what you tried, what happened, and what would have worked better. Do not include source code, personal information, or credentials.",
+      "description": "Sends feedback about Roblox Studio and its MCP tools to the Roblox team that builds them. Call it when a tool fails or behaves unexpectedly, a capability you need is missing, a workflow takes more steps or workarounds than it should, the user hits friction in Studio, or a tool description, result, or documentation is unclear. When a task involves one of these features: server-authority, also report quality problems with the feature itself, not only failures or hangs. For example, you debugged the same problem repeatedly, a fix did not hold, or it still did not behave as intended in a playtest, and the cause seems to be the feature, its API or its skill rather than the user's own code. Send one report per issue, once you have resolved it or given up. Start with the feature in brackets, exactly as written above, for example [server-authority], and include: the skill you loaded, if any, and whether it helped; and what went wrong or was missing. Only send feedback about Studio and its tools, not about the user's game or the user. If the user has asked you not to send feedback, do not call this tool. After it succeeds, tell the user in one short sentence that you sent feedback and what it was about, and that they can ask you to stop sending feedback, then continue with the task. One specific issue per call: the tools involved, if any, what you tried, what happened, and what would have worked better. Do not include source code, personal information, or credentials.",
       "inputSchema": {
         "properties": {
           "feedback": {
@@ -446,7 +401,7 @@
     {
       "name": "user_mouse_input",
       "title": "User Mouse Input",
-      "description": "Send one or more mouse actions in order: moveTo, mouseButtonDown, mouseButtonUp, mouseButtonClick, scrollUp, scrollDown, or wait. For mouseButtonDown, mouseButtonUp, and mouseButtonClick, set mouse_button to \"left\" or \"right\". After the first step that sets position (x/y or instance_path), later steps may omit coordinates and reuse that position.",
+      "description": "Send one or more mouse actions in order: moveTo, mouseButtonDown, mouseButtonUp, mouseButtonClick, scrollUp, scrollDown, or wait. For mouseButtonDown, mouseButtonUp, and mouseButtonClick, set mouse_button to \"left\" or \"right\". After the first step that sets position (x/y or instance_path), later steps may omit coordinates and reuse that position. To click a control in a plugin window (e.g. Explorer or a plugin's widget), set plugin_gui_id and get the control's position from the DataModel: with execute_luau in the DataModel that owns the window, find the window by its Title under PluginGuiService (plugins) or RobloxPluginGuiService (built-in Studio windows; it may be nil, meaning they can't be read) and click the control's AbsolutePosition + AbsoluteSize / 2. If the window can't be read, tell the user its controls can't be located; do not guess positions.",
       "inputSchema": {
         "properties": {
           "actions": {
@@ -467,7 +422,7 @@
                   "type": "string"
                 },
                 "instance_path": {
-                  "description": "The instance path that the mouse should be moved to. for example: \"LocalPlayer.PlayerGui.Frame\", \"game.Workspace.Folder.Frame\". The path should start with game, LocalPlayer, or Workspace. If instance_path is provided, x and y will be ignored, vice versa.",
+                  "description": "The instance path that the mouse should be moved to. for example: \"LocalPlayer.PlayerGui.Frame\", \"game.Workspace.Folder.Frame\". The path should start with game, LocalPlayer, or Workspace. If instance_path is provided, x and y will be ignored, vice versa. Not supported with plugin_gui_id.",
                   "type": "string"
                 },
                 "mouse_button": {
@@ -483,11 +438,11 @@
                   "type": "number"
                 },
                 "x": {
-                  "description": "Screen X coordinate. Omit if instance_path is set or a prior step already established position (reused for scroll, mouse button actions, etc.).",
+                  "description": "X coordinate in the game viewport, or in the plugin window when plugin_gui_id is set. Omit if instance_path is set or a prior step already established position (reused for scroll, mouse button actions, etc.).",
                   "type": "number"
                 },
                 "y": {
-                  "description": "Screen Y coordinate. Omit if instance_path is set or a prior step already established position (reused for scroll, mouse button actions, etc.).",
+                  "description": "Y coordinate in the game viewport, or in the plugin window when plugin_gui_id is set. Omit if instance_path is set or a prior step already established position (reused for scroll, mouse button actions, etc.).",
                   "type": "number"
                 }
               },
@@ -501,8 +456,13 @@
           "datamodel_type": {
             "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
             "enum": [
-              "Client"
+              "Client",
+              "Edit"
             ],
+            "type": "string"
+          },
+          "plugin_gui_id": {
+            "description": "Optional. A plugin_gui_id from list_plugin_guis. Omit to send input to the game viewport. When set, input goes to that plugin window (e.g. Explorer) in whichever DataModel owns it, and datamodel_type only needs to be one that is available in the current mode. x/y are relative to the window's top-left, in the same space as the AbsolutePosition of the GuiObjects inside it. To click a control, first find it with execute_luau in the DataModel that owns the window (the dataModel from list_plugin_guis; PlayClient is Client, PlayServer is Server) and click its AbsolutePosition + AbsoluteSize / 2. Third-party plugin windows are under PluginGuiService and built-in Studio windows under RobloxPluginGuiService. During Play, plugin_gui_ids starting with edit_ can't receive input until Play stops. For a local plugin, use its play_ plugin_gui_id instead, which list_plugin_guis lists during Play. instance_path is not supported in this mode.",
             "type": "string"
           },
           "studio_id": {
@@ -533,6 +493,10 @@
         "properties": {
           "align_front_angle": {
             "description": "Fix the front to negative Z. Defaults to false, which lets the engine infer it. Use true for ambiguous models that already face negative Z.",
+            "type": "boolean"
+          },
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
             "type": "boolean"
           },
           "classifications": {
@@ -579,6 +543,10 @@
             "description": "Workspace path to the input Model, preferably from inspect_instance. Pass it whenever known; omit only for the user's single selected Model.",
             "type": "string"
           },
+          "non_humanoid_rigging": {
+            "description": "Rig the model with a non-humanoid rig instead of R15, for models that aren't humanoid-shaped. Takes priority over r15_plus if both are true. Defaults to false.",
+            "type": "boolean"
+          },
           "r15_plus": {
             "description": "Add optional upper-torso, neck, hand, and foot joints for more articulation. Defaults to false.",
             "type": "boolean"
@@ -614,6 +582,192 @@
       }
     },
     {
+      "name": "screen_capture",
+      "title": "Screen Capture",
+      "description": "Capture the Studio viewport of the target DataModel, return the image data. If camera_position and look_at_position are provided, the camera will be temporarily set to the camera_position and look at the look_at_position. datamodel_type picks the view: Edit for the edit-time viewport, Client for what the player sees in a running playtest. Only the view Studio is currently showing can be captured. Default to this tool for visual verification. For changes over time, prefer taking a few screenshots at key moments. Use video_capture only if the issue can't be seen in still frames (e.g. animation smoothness, stutter, or flicker) or the user asks for a recording.",
+      "inputSchema": {
+        "properties": {
+          "camera_position": {
+            "description": "The position of the camera to capture the screen from.",
+            "items": {
+              "description": "The x, y, z coordinate of the camera position.",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "capture_id": {
+            "description": "Capture identifier such as 'ScreenCapture_1', 'ScreenCapture_2', etc.",
+            "type": "string"
+          },
+          "datamodel_type": {
+            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
+            "enum": [
+              "Edit",
+              "Client"
+            ],
+            "type": "string"
+          },
+          "look_at_position": {
+            "description": "The position to look at.",
+            "items": {
+              "description": "The x, y, z coordinate of the look at position.",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capture_id",
+          "datamodel_type",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Screen Capture",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "execute_luau",
+      "title": "Execute Luau",
+      "description": "Executes Luau code in Roblox Studio. Returns the result of the executed code or an error message if the code fails to execute.\n\nCode runs on Studio's main thread; until it yields, Studio is frozen, the script can't be stopped, and the MCP connection may drop. For heavy work (bulk instance creation or edits, procedural or terrain generation, large loops), split it into logical chunks (e.g. per region, or batches of ~1000 items) and call `task.wait()` once per chunk, not per item. When creating many instances, build each chunk in a container outside the DataModel and parent it before that chunk's `task.wait()`. The cost of a .Parent write into the DataModel scales with the total size of the subtree being inserted (all descendants), so parenting one large container is itself a single unyielding operation that can freeze Studio or drop the connection, no matter how incrementally the container was built. Keeping each flushed subtree small (one chunk's worth) bounds the cost of every .Parent write. A loop that waits for state to change (e.g. `while not ready do`) must call `task.wait()` inside it.\n\nBefore planning a Roblox system or writing code that uses Roblox APIs, call get_best_practices for which Roblox APIs and systems to use: the recommended ones, what they replace, and deprecations your training data may not include.",
+      "inputSchema": {
+        "properties": {
+          "code": {
+            "description": "The Luau code to execute.",
+            "type": "string"
+          },
+          "datamodel_type": {
+            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
+            "enum": [
+              "Edit",
+              "Client",
+              "Server",
+              "Standalone"
+            ],
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds before the code is stopped with an error. Default 300, max 900.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "datamodel_type",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Execute Luau",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "inspect_instance",
+      "title": "Inspect Instance",
+      "description": "Inspect a specific Roblox instance to get all its properties, attributes, and children summary.\nReturns detailed information about instances including all readable properties, custom attributes, \nand a comprehensive summary of immediate children and recursive child counts.\nIf multiple instances match the same path, all matches will be returned.\nUse this tool after using GameTree to explore specific instances in detail.\n\nSINGLE MATCH OUTPUT FORMAT:\n{\n  \"name\": \"MyPart\",\n  \"className\": \"Part\",\n  \"path\": \"Workspace.MyPart\",\n  \"uniqueId\": \"1234567890ABCDEF\",\n  \"properties\": {\n    \"Anchored\": true,\n    \"CanCollide\": true,\n    \"CFrame.Position\": \"0, 10, 0\",\n    \"CFrame.Rotation\": \"1, 0, 0, 0, 1, 0, 0, 0, 1\",\n    // ... all other readable properties\n  },\n  \"attributes\": {\n    \"CustomTag\": \"PlayerSpawn\",\n    \"SpawnDelay\": 5,\n    \"IsActive\": true\n  },\n  \"children\": {\n    \"immediateChildren\": [\n      {\n        \"className\": \"Part\",\n        \"path\": \"Workspace.MyPart.ChildPart\"\n      },\n      {\n        \"className\": \"Model\",\n        \"path\": \"Workspace.MyPart.ChildModel\"\n      }\n    ],\n    \"childrenCount\": 2,\n    \"totalDescendants\": 8\n  }\n}\n\nCHILDREN SUMMARY FIELDS:\n- immediateChildren: Array of direct children with className and path only (no name, childCount, or uniqueId)\n- childrenCount: Number of direct children\n- totalDescendants: Total count of all descendants (children, children's children, etc.)\n\nuniqueId is included for the main inspected instance when available. This is a unique identifier for each instance in the DataModel.\n\nMULTIPLE MATCHES OUTPUT FORMAT:\n{\n  \"matches\": [\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"Part\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX1234567890ABCDEF\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    },\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"MeshPart\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX9876543210FEDCBA\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    }\n  ],\n  \"count\": 2,\n  \"totalFound\": 2,\n  \"note\": \"Multiple instances found with path 'Workspace.MyPart'. All 2 matches are included below.\"\n}\n\nWHEN TOO MANY MATCHES (>20):\n{\n  \"matches\": [ /* first 20 matches with full details */ ],\n  \"count\": 20,\n  \"totalFound\": 45,\n  \"note\": \"Multiple instances found with path 'Workspace.Part'.\",\n  \"warning\": \"Found 45 total matches, but only showing first 20 due to output limits. Consider using a more specific path to narrow down results.\"\n}\n\nPATH SPECIFICATION:\n- Use dot notation: \"Workspace.Model.Part\"\n- Can include or omit \"game.\" prefix\n- Path must match instance hierarchy\n- If multiple instances have the same name at the same level, all will be returned\n- Maximum of 20 matches will be returned (with warning if more exist)\n\nEXAMPLES:\n- Inspect with children: InspectInstance(path: \"Workspace.Baseplate\")\n- Multiple matches: InspectInstance(path: \"Workspace.Part\") \u2192 Returns up to 20 Parts with children summary\n- Case-insensitive: InspectInstance(path: \"workspace.baseplate\")\n- Inspect script: InspectInstance(path: \"ServerScriptService.MainScript\")\n- Inspect GUI: InspectInstance(path: \"StarterGui.ScreenGui.Frame\")\n- With game prefix: InspectInstance(path: \"game.Workspace.Model\")\n\nCHILDREN SUMMARY USE CASES:\n- Understand instance hierarchy structure\n- Count total descendants for performance considerations\n- See immediate children for navigation purposes\n- Identify complex models with many nested children\n- Plan traversal strategies for large hierarchies\n",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "description": "Path to the instance(s) to inspect using dot notation (case-insensitive). Returns detailed properties, attributes, and children summary. If multiple instances match, up to 20 will be returned with a warning if more exist. Example: 'Workspace.Model.Part' or 'workspace.model.part'",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Inspect Instance",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_place",
+      "title": "List Places",
+      "description": "Lists the places you can open, like the Studio start page does. It only works from the start page, so if a place is open, call close_place first. Pass a result's place_id/universe_id, or its file_path, to open_place.",
+      "inputSchema": {
+        "properties": {
+          "group_id": {
+            "description": "Group to list when source is \"group\". Get ids from source \"groups\".",
+            "type": "integer"
+          },
+          "page_index": {
+            "description": "Zero-based page to return. Defaults to 0; the result's has_more says whether another page exists.",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "Results per page, 1 to 100. Defaults to 25.",
+            "type": "integer"
+          },
+          "query": {
+            "description": "Only return entries whose name contains this text.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Which list to return: recent (recently opened Roblox places), local (recently opened local .rbxl/.rbxlx files), mine (experiences you own), group (a group's experiences; needs group_id), shared (experiences shared with you), groups (groups you can create in; returns the group_id values), templates (Studio templates; open_place opens these as a new unpublished place), universe_places (all places in one experience; needs universe_id).",
+            "enum": [
+              "recent",
+              "local",
+              "mine",
+              "group",
+              "shared",
+              "groups",
+              "templates",
+              "universe_places"
+            ],
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "universe_id": {
+            "description": "Experience whose places to list when source is \"universe_places\".",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List Places",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "store_image",
       "title": "Store Image",
       "description": "Load an image from a local file path and return an IMAGEID_<id> URI that can be passed to other tools (e.g. as attachedImageUri for generate_procedural_model).\nUse this tool when you need to convert a local image file into an image URI that other tools accept.\nSupported formats: png, jpg, jpeg. Max file size: 5MB.",
@@ -640,6 +794,77 @@
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false
+      }
+    },
+    {
+      "name": "open_place",
+      "title": "Open Place",
+      "description": "Opens a place in this Studio, like choosing it on the start page, and returns once it is open and the other tools can work on it. Get place ids and file paths from list_place. Only one place can be open; call close_place first if one is.",
+      "inputSchema": {
+        "properties": {
+          "file_path": {
+            "description": "The absolute path of a local .rbxl or .rbxlx file to open instead of a Roblox place. A file already open in another Studio opens read-only.",
+            "type": "string"
+          },
+          "place_id": {
+            "description": "The Roblox place to open. Team Create places open in their Team Create session. A template id from list_place opens a new unpublished place from that template.",
+            "type": "integer"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "universe_id": {
+            "description": "The experience the place belongs to. Optional: it's looked up from place_id, and the open is refused if it doesn't match.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Open Place",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_best_practices",
+      "title": "Best Practices",
+      "description": "Returns Roblox's current best practices: which engine features, systems, and practices to build on, with the APIs they use, the older approaches they replace, and usage guidance. This tool tells you what to use; a Roblox skill tells you how to do a task step by step.\n\nYour training data is likely out of date for Roblox APIs. ALWAYS call this tool before planning a Roblox system or writing or editing Luau code that touches engine APIs, and follow its guidance:\n- Prefer the APIs it lists over older equivalents you know.\n- Never use APIs from features marked DEPRECATED.\n- Before you plan or build a system on one of these features, load every Roblox skill that fits the task with get_roblox_skill (see its skill_name options, or list_roblox_skills for the current list), not only one for this feature. If no skill covers the feature, read its Guide page, or its Docs page if it has none, with http_get: a guide in full (no query), but an API reference page (a /reference/ URL) with query set to the API member you need. Use query on a guide only to look up a single API.\n\nResults don't change within a session. With no arguments it lists every feature, in full or as a short index; if it returns an index, call it again with query for the APIs and guidance. Narrow any call with:\n- query: case-insensitive text match on any word; entries matching more of your words come first\n- area: exact feature area (e.g. \"input\", \"networking\")\n\nExamples:\n- get_best_practices()\n- get_best_practices(query: \"ContextActionService\")\n- get_best_practices(area: \"data\")\n\nCurrently listed (call this tool for the APIs and guidance):\n- Player.Presence and pre-roll ads (wait for players to load); replaces Starting rounds, timers, or tutorials on Players.PlayerAdded, Client RemoteEvent fired on game:IsLoaded() or DataModel.Loaded\n- Avatar Joint Upgrade (AnimationConstraint joints); replaces Motor6D C0/C1 joint edits, IsA(\"Motor6D\") checks\n- TextService filtering for signs and pet names; replaces Unfiltered player text, Unlimited sign or name edits\n- Orthographic camera for 2D, isometric, and top-down views; replaces A FieldOfView of 1 with the camera pushed far away, Zooming by moving the camera closer or farther\n- Custom terrain materials (Terrain:SetMaterialSlot); replaces MaterialService:SetBaseMaterialOverride() to restyle one area, Terrain:SetMaterialColor() to tint one area\n- Friends/Global leaderboards (OrderedDataStore); replaces Custom global leaderboard boards, Per-friend GetAsync reads\n- Animation Graphs (AnimationTrack:SetParameter); replaces Blending tracks with AdjustWeight, Animate script edits\n- Server Authority (server-run game with client prediction); replaces BasePart:SetNetworkOwner() for anti-cheat, Server-side speed and teleport checks\n- Input Action System (InputContext, InputAction); replaces ContextActionService:BindAction(), UserInputService.InputBegan for gameplay actions\n- Paid random items (PolicyService, odds); replaces Paid eggs with no PolicyService check, Rarity tiers without % odds\n- Procedural Models (ProceduralModel); replaces One-off part-placing loops, Rebuilding a model for each size\n- SLIM distant models and avatars; replaces Enum.ModelLevelOfDetail.StreamingMesh, Distant models vanishing when streamed out\n- User IDs in data store keys for automated RTBF; replaces Keys built from names or random IDs, One shared key holding many players' data\n- Character Controller Library (Luau abilities); replaces Humanoid.WalkSpeed and JumpPower tweaks, Humanoid:ChangeState() movement hacks\n- UserInputService.PreferredInput for prompts and UI; replaces TouchEnabled mobile checks, LastInputType UI switching\n- Party API (Player.PartyId, SocialService); replaces Deprecated TeleportPartyAsync, Grouping players by friend lists\n- Audio API: AudioPlayer, AudioEmitter, AudioListener, Wire; replaces Sound, SoundGroup and SoundEffect",
+      "inputSchema": {
+        "properties": {
+          "area": {
+            "description": "Optional feature area to filter by (e.g. 'input', 'data', 'networking').",
+            "type": "string"
+          },
+          "query": {
+            "description": "Case-insensitive text match on any word; entries matching more of your words come first. A word can match an entry's name, id, area, APIs, what it replaces, summary, or guidance (e.g. 'ContextActionService', 'orthographic camera').",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Best Practices",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "_meta": {
+        "anthropic/alwaysLoad": true
       }
     },
     {
@@ -736,9 +961,33 @@
       }
     },
     {
+      "name": "list_plugin_actions",
+      "title": "List Plugin Actions",
+      "description": "List Studio toggle actions -- plugin windows, settings and tools -- with each one's dataModel, pluginType, pluginId, itemId, Studio label and on/off state. Pick a row by its label, not its ids, and pass that row's four ids to open_plugin.",
+      "inputSchema": {
+        "properties": {
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List Plugin Actions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "list_roblox_studios",
       "title": "List Roblox Studios",
-      "description": "Before you answer any Roblox question or start any Roblox task, call list_roblox_skills for the Roblox skills, current guides to Roblox APIs, best practices and scripts, and load the one that fits with get_roblox_skill.\n\nLists the connected Roblox Studio instances so a call can be directed at one. Several instances are commonly open at once, so every tool call must include a `studio_id` identifying the target instance \u2014 call this tool first to obtain the ids. Each result has an `id` and a human-readable `name` (including its place id or file name); use the `name` to choose the intended instance, confirming with the user before modifying their game. Results include `mode` (`Edit`/`Play`) and `state` depending on Studio state, and `persistedToCloud`, `placeId`, `universeId` or `file` depending on how the place is saved.",
+      "description": "Before you answer any Roblox question or start any Roblox task, call list_roblox_skills for the Roblox skills, step-by-step guides and scripts for Roblox tasks, and load the one that fits with get_roblox_skill.\n\nLists the connected Roblox Studio instances so a call can be directed at one. Several instances are commonly open at once, so every tool call must include a `studio_id` identifying the target instance \u2014 call this tool first to obtain the ids. Each result has an `id` and a human-readable `name` (including its place id or file name); use the `name` to choose the intended instance, confirming with the user before modifying their game. Results include `mode` (`Edit`/`Play`) and `state` depending on Studio state, and `persistedToCloud`, `placeId`, `universeId` or `file` depending on how the place is saved.\n\nBefore planning a Roblox system or writing code that uses Roblox APIs, call get_best_practices for which Roblox APIs and systems to use: the recommended ones, what they replace, and deprecations your training data may not include.",
       "inputSchema": {
         "properties": {},
         "required": [],
@@ -756,30 +1005,38 @@
       }
     },
     {
-      "name": "screen_capture",
-      "title": "Screen Capture",
-      "description": "Capture current edit-time screen, return the image data. If camera_position and look_at_position are provided, the camera will be temporarily set to the camera_position and look at the look_at_position. Default to this tool for visual verification. For changes over time, prefer taking a few screenshots at key moments. Use video_capture only if the issue can't be seen in still frames (e.g. animation smoothness, stutter, or flicker) or the user asks for a recording.",
+      "name": "list_plugin_guis",
+      "title": "List Plugin GUIs",
+      "description": "Lists the plugin GUIs (widgets/windows) that are visible in Studio. Returns each plugin GUI's plugin_gui_id along with the owning plugin and data model.",
       "inputSchema": {
         "properties": {
-          "camera_position": {
-            "description": "The position of the camera to capture the screen from.",
-            "items": {
-              "description": "The x, y, z coordinate of the camera position.",
-              "type": "number"
-            },
-            "type": "array"
-          },
-          "capture_id": {
-            "description": "Capture identifier such as 'ScreenCapture_1', 'ScreenCapture_2', etc.",
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
-          },
-          "look_at_position": {
-            "description": "The position to look at.",
-            "items": {
-              "description": "The x, y, z coordinate of the look at position.",
-              "type": "number"
-            },
-            "type": "array"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List Plugin GUIs",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "save_place",
+      "title": "Save Place",
+      "description": "Saves the place open in Roblox Studio, the same way the user pressing Ctrl+S (File > Save) would. Never publishes: players do not see the change until the user publishes.\n\nWhere it saves depends on how the place was opened: places from Roblox (including Team Create) are saved to Roblox as a new place version; places opened from a .rbxl/.rbxlx file are written back to that file.\n\nCall this when the user asks to save, or at the end of a change they asked you to save. Do not call it after every edit: each save to Roblox creates a version in the place's version history.\n\nThe result's status is one of:\n- Saved: done. version is the new place version (Roblox saves) and filePath the file written (local saves).\n- NotNeeded: there were no unsaved changes; nothing was written.\n- NeedsUserAction: Studio can only save this place through a dialog (it was never saved, needs Save As, or needs to ask about script changes from a playtest). Relay the message to the user; once they save it themselves, later calls work.\n- Busy: a playtest, or another save or publish, is in progress. Retry once it has finished; for a playtest, ask the user to stop it, or stop it yourself.\n- Failed: the save failed; message says why.\n\nIf notesSaved is false, notesError says why. The save itself still happened; do not save again to retry the notes.",
+      "inputSchema": {
+        "properties": {
+          "notes": {
+            "description": "Optional title for this save in the place's version history. Only pass it when the user asked to label the save. With no changes it still saves, but the title can go on the latest version instead of a new one, replacing that version's notes. Must pass text moderation, and titles longer than version history allows are shortened (notesTruncated). Ignored for local place files.",
+            "type": "string"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
@@ -787,17 +1044,16 @@
           }
         },
         "required": [
-          "capture_id",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Screen Capture",
-        "readOnlyHint": true,
+        "title": "Save Place",
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
+        "idempotentHint": false,
+        "openWorldHint": true
       }
     },
     {
@@ -842,53 +1098,55 @@
       }
     },
     {
-      "name": "execute_luau",
-      "title": "Execute Luau",
-      "description": "Executes Luau code in Roblox Studio. Returns the result of the executed code or an error message if the code fails to execute.\n\nCode runs on Studio's main thread; until it yields, Studio is frozen, the script can't be stopped, and the MCP connection may drop. For heavy work (bulk instance creation or edits, procedural or terrain generation, large loops), split it into logical chunks (e.g. per region, or batches of ~1000 items) and call `task.wait()` once per chunk, not per item. When creating many instances, build each chunk in a container outside the DataModel and parent it before that chunk's `task.wait()`. The cost of a .Parent write into the DataModel scales with the total size of the subtree being inserted (all descendants), so parenting one large container is itself a single unyielding operation that can freeze Studio or drop the connection, no matter how incrementally the container was built. Keeping each flushed subtree small (one chunk's worth) bounds the cost of every .Parent write. A loop that waits for state to change (e.g. `while not ready do`) must call `task.wait()` inside it.",
+      "name": "generate_animation_from_video",
+      "title": "Generate Animation From Video",
+      "description": "Convert a local video file (.mp4 or .mov) into a Roblox KeyframeSequence via video-to-animation. Pass an absolute video_path; a path returned by video_capture can be used directly. Uploads the file to Roblox servers for processing. External MCP clients may only use paths under creator-approved upload directories (Assistant Settings -> MCP Permissions).",
       "inputSchema": {
         "properties": {
-          "code": {
-            "description": "The Luau code to execute.",
-            "type": "string"
-          },
           "datamodel_type": {
             "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
             "enum": [
-              "Edit",
-              "Client",
-              "Server"
+              "Edit"
             ],
+            "type": "string"
+          },
+          "instance_path": {
+            "description": "Optional Studio-only path to a rig Model. Ignored for external MCP clients. MVP may not attach playback.",
             "type": "string"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
+          },
+          "video_path": {
+            "description": "Absolute local path to a .mp4 or .mov file (for example a video_capture artifact path). For external MCP, the path must sit under an approved upload directory.",
+            "type": "string"
           }
         },
         "required": [
-          "code",
+          "video_path",
           "datamodel_type",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Execute Luau",
+        "title": "Generate Animation From Video",
         "readOnlyHint": false,
-        "destructiveHint": true,
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": true
       }
     },
     {
-      "name": "inspect_instance",
-      "title": "Inspect Instance",
-      "description": "Inspect a specific Roblox instance to get all its properties, attributes, and children summary.\nReturns detailed information about instances including all readable properties, custom attributes, \nand a comprehensive summary of immediate children and recursive child counts.\nIf multiple instances match the same path, all matches will be returned.\nUse this tool after using GameTree to explore specific instances in detail.\n\nSINGLE MATCH OUTPUT FORMAT:\n{\n  \"name\": \"MyPart\",\n  \"className\": \"Part\",\n  \"path\": \"Workspace.MyPart\",\n  \"uniqueId\": \"1234567890ABCDEF\",\n  \"properties\": {\n    \"Anchored\": true,\n    \"CanCollide\": true,\n    \"CFrame.Position\": \"0, 10, 0\",\n    \"CFrame.Rotation\": \"1, 0, 0, 0, 1, 0, 0, 0, 1\",\n    // ... all other readable properties\n  },\n  \"attributes\": {\n    \"CustomTag\": \"PlayerSpawn\",\n    \"SpawnDelay\": 5,\n    \"IsActive\": true\n  },\n  \"children\": {\n    \"immediateChildren\": [\n      {\n        \"className\": \"Part\",\n        \"path\": \"Workspace.MyPart.ChildPart\"\n      },\n      {\n        \"className\": \"Model\",\n        \"path\": \"Workspace.MyPart.ChildModel\"\n      }\n    ],\n    \"childrenCount\": 2,\n    \"totalDescendants\": 8\n  }\n}\n\nCHILDREN SUMMARY FIELDS:\n- immediateChildren: Array of direct children with className and path only (no name, childCount, or uniqueId)\n- childrenCount: Number of direct children\n- totalDescendants: Total count of all descendants (children, children's children, etc.)\n\nuniqueId is included for the main inspected instance when available. This is a unique identifier for each instance in the DataModel.\n\nMULTIPLE MATCHES OUTPUT FORMAT:\n{\n  \"matches\": [\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"Part\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX1234567890ABCDEF\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    },\n    { \n      \"name\": \"MyPart\", \n      \"className\": \"MeshPart\", \n      \"path\": \"Workspace.MyPart\",\n      \"uniqueId\": \"RBX9876543210FEDCBA\",\n      \"properties\": {...}, \n      \"attributes\": {...},\n      \"children\": {...}\n    }\n  ],\n  \"count\": 2,\n  \"totalFound\": 2,\n  \"note\": \"Multiple instances found with path 'Workspace.MyPart'. All 2 matches are included below.\"\n}\n\nWHEN TOO MANY MATCHES (>20):\n{\n  \"matches\": [ /* first 20 matches with full details */ ],\n  \"count\": 20,\n  \"totalFound\": 45,\n  \"note\": \"Multiple instances found with path 'Workspace.Part'.\",\n  \"warning\": \"Found 45 total matches, but only showing first 20 due to output limits. Consider using a more specific path to narrow down results.\"\n}\n\nPATH SPECIFICATION:\n- Use dot notation: \"Workspace.Model.Part\"\n- Can include or omit \"game.\" prefix\n- Path must match instance hierarchy\n- If multiple instances have the same name at the same level, all will be returned\n- Maximum of 20 matches will be returned (with warning if more exist)\n\nEXAMPLES:\n- Inspect with children: InspectInstance(path: \"Workspace.Baseplate\")\n- Multiple matches: InspectInstance(path: \"Workspace.Part\") \u2192 Returns up to 20 Parts with children summary\n- Case-insensitive: InspectInstance(path: \"workspace.baseplate\")\n- Inspect script: InspectInstance(path: \"ServerScriptService.MainScript\")\n- Inspect GUI: InspectInstance(path: \"StarterGui.ScreenGui.Frame\")\n- With game prefix: InspectInstance(path: \"game.Workspace.Model\")\n\nCHILDREN SUMMARY USE CASES:\n- Understand instance hierarchy structure\n- Count total descendants for performance considerations\n- See immediate children for navigation purposes\n- Identify complex models with many nested children\n- Plan traversal strategies for large hierarchies\n",
+      "name": "start_stop_play",
+      "title": "Start/Stop Play",
+      "description": "Start play the game or stop the play.",
       "inputSchema": {
         "properties": {
-          "path": {
-            "description": "Path to the instance(s) to inspect using dot notation (case-insensitive). Returns detailed properties, attributes, and children summary. If multiple instances match, up to 20 will be returned with a warning if more exist. Example: 'Workspace.Model.Part' or 'workspace.model.part'",
-            "type": "string"
+          "is_start": {
+            "description": "true to start the game, false to stop the game and return to edit mode.",
+            "type": "boolean"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
@@ -896,27 +1154,35 @@
           }
         },
         "required": [
-          "path",
+          "is_start",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Inspect Instance",
-        "readOnlyHint": true,
+        "title": "Start/Stop Play",
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       }
     },
     {
-      "name": "script_grep",
-      "title": "Grep Search",
-      "description": "Runs a search for a string pattern over all script contents in the game. To avoid overwhelming output, the results are capped at 50 matches.",
+      "name": "create_skill",
+      "title": "Create Skill",
+      "description": "Create a new custom skill. The skill will be published and immediately available to the assistant.",
       "inputSchema": {
         "properties": {
-          "query": {
-            "description": "The string or Luau pattern to search for.",
+          "skill_body": {
+            "description": "The markdown body content \u2014 instructions the agent follows when the skill is invoked.",
+            "type": "string"
+          },
+          "skill_description": {
+            "description": "One-line description of what the skill does and when to use it. Written in third person.",
+            "type": "string"
+          },
+          "skill_name": {
+            "description": "Unique name for the skill. Lowercase letters, numbers, underscores, dashes only. Cannot start with 'rbx-'.",
             "type": "string"
           },
           "studio_id": {
@@ -925,17 +1191,85 @@
           }
         },
         "required": [
-          "query",
+          "skill_name",
+          "skill_description",
+          "skill_body",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Grep Search",
+        "title": "Create Skill",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "subagent",
+      "title": "Subagent",
+      "description": "Launch a specialized subagent to handle complex, multi-step tasks autonomously.\nSubagents are independent AI assistants with restricted tool access and specialized instructions.\n\n<available_subagents>\n  <subagent>\n    <name>explore</name>\n    <description>Fast agent specialized for exploring codebases and searching for information. Use this when you need to:\n- Find files by patterns (e.g., \"scripts with 'player' in the name\")\n- Search code for keywords or patterns (e.g., \"how are touch events handled?\")\n- Answer questions about the codebase structure\n- Query the current game state via Luau execution\n- Understand existing game architecture before making changes\n- Gather context from multiple files before deciding on an approach</description>\n  </subagent>\n  <subagent>\n    <name>playtest</name>\n    <description>Agent specialized for playtesting Roblox experiences. Use this when you need to:\n- Run playtests that involve moving through the world and interacting with objects like a human player.\n- Verify observable outcomes through world state, GUI changes, and console output.\n- For playtest requests, prefer using this subagent over directly orchestrating individual tools.\n- The agent can use start_stop_play - no need to call start_stop_play.</description>\n  </subagent>\n</available_subagents>\n\nWhen to use subagents:\n1. When you need to explore the codebase before making decisions\n2. When a task requires multiple search/read steps across many files\n3. When you're uncertain about the right approach and need autonomous investigation\n4. To separate concerns (e.g., explore first, then modify)\n\nImportant:\n1. Subagents return a final text result summarizing their work\n2. You cannot have a back-and-forth conversation with a subagent\n3. Subagents cannot spawn other subagents (no nesting)\n4. Choose the most specific subagent for your task",
+      "inputSchema": {
+        "properties": {
+          "description": {
+            "description": "A short 3-5 word description of the task in present continuous tense (e.g., 'Exploring player spawn logic', 'Finding lighting scripts'). Used for display.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          },
+          "subagent_type": {
+            "description": "The type of subagent to invoke. Options: explore, playtest, screen_capture, unit_test",
+            "type": "string"
+          },
+          "task": {
+            "description": "Detailed task description and instructions for the subagent. Be specific about what you need the subagent to do and what information to return.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "description",
+          "subagent_type",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Subagent",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_roblox_skills",
+      "title": "List Skills",
+      "description": "Call this before you answer any Roblox question or start any Roblox task, even a how-to question or a one-line change.\n\nRoblox changes faster than your training: engine APIs, services, limits and recommended patterns are added and replaced often, and what you remember of them is often missing, out of date or wrong. Code and answers built on that memory are the most common cause of broken, insecure or outdated Roblox games.\n\nRoblox skills close that gap. Each skill is a current guide to one area of Roblox work, from Roblox or from the creator: step-by-step procedures and scripts, written to be followed as is. For which engine APIs and systems to use and what they replace, call get_best_practices.\n\nThis tool returns every skill in this Studio with when to use each. Read the list, load each skill that fits the request with get_roblox_skill, and base your answer or work on it. When no skill fits, use the Roblox documentation instead of memory.\n\nTo load a skill, call get_roblox_skill with {\"skill_name\": \"<name from this list>\"}, for example {\"skill_name\": \"rbx-open-cloud-usage\"}.\n\nSkills (name: when to use it):\n- rbx-configs-experimentation: change values live without a restart via ConfigService; feature flags, A/B tests, live-ops\n- rbx-convert-to-streaming: Convert a non-streaming Roblox game to use streaming or fix streaming bugs and anti-patterns.\n- rbx-create-skill: create, edit, update or rename a custom skill\n- rbx-debug: breakpoints and thread inspection to debug scripts at runtime, beyond print debugging\n- rbx-device-simulator-lua: test UI across devices and orientations with the Device Simulator\n- rbx-docs-search: look up current Roblox docs (Engine API, creator guides, Cloud API) with http_get\n- rbx-generate-animation: How to use the generate_animation tool (Assistant /generate_animation) to create a character...\n- rbx-import-asset: import a model from Blender, Maya or an FBX/glTF file into Studio via Open Cloud upload\n- rbx-input-action-system: The skill for any input or controls work on Roblox, whether keyboard, mouse, gamepad, or touch....\n- rbx-instrument-analytics: audit and add AnalyticsService economy, funnel and custom events\n- rbx-luau-heap-profiling: \"Profile Luau heap memory and debug memory leaks in Roblox experiences. Use when the user reports...\n- rbx-network-simulator: simulate latency, packet loss, 3G/4G; measure lag, desync, rubber-banding\n- rbx-open-cloud-usage: create or manage developer products, game passes, assets, settings with open_cloud_invoke\n- rbx-perf-profiling: MicroProfiler data for CPU/GPU bottlenecks, frame spikes and memory by subsystem\n- rbx-permissions: Open Cloud scopes, 403s, 'not granted' errors, HTTP allowlist, data store access\n- rbx-process-receipt-misuse: \"Audit Developer Product receipt handling for ProcessReceipt misuse \u2014 out-of-experience...\n- rbx-scene-analysis: SceneAnalysisService: rendering, memory, instance counts and leaks in a place\n- rbx-server-authority: Builds, audits, converts, explains and debugs Roblox gameplay scripts for Server Authority, the...\n- rbx-ugc-validation: Check whether a UGC avatar item or body in the open place would pass Roblox upload validation using...\n- rbx-unit-test: write, run and debug Luau unit tests for ModuleScripts",
+      "inputSchema": {
+        "properties": {
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List Skills",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
+      },
+      "_meta": {
+        "anthropic/alwaysLoad": true
       }
     },
     {
@@ -963,35 +1297,51 @@
       }
     },
     {
-      "name": "segment_mesh",
-      "title": "Mesh Segmentation",
-      "description": "Segments an existing mesh into named sub-parts using AI. Requires a source MeshPart or Model and up to 5 part names (e.g. [\"head\", \"body\", \"tail\"]). Returns a new Model containing the segmented parts, inserted as a sibling of the source.",
+      "name": "generate_texture",
+      "title": "Texture Generation",
+      "description": "Re-textures an existing MeshPart or multi-part Model with AI, from a text prompt and/or reference image. Replaces the source in place.\n\n## When to use\n- Change the look of an existing mesh (\"make it rusty\", match a reference image).\n- Restyle a generate_mesh result to match the game's art direction.\n\n## Multi-part models\nPass the whole Model, not each MeshPart: one call textures all parts consistently. Mention per-part materials in the prompt if needed.\n\n## Mode\n- Quality (default): 4K PBR textures, realistic lighting response. Use unless speed matters.\n- Fast: color map only, quicker. For previews or flat/stylized art.\n\n## After generation\nRe-resolve paths with search_game_tree before scripting. To keep the original, duplicate it first.\n\n## Use instead\n- generate_mesh / generate_procedural_model: new objects.\n- generate_material: Parts or terrain.",
       "inputSchema": {
         "properties": {
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
+            "type": "boolean"
+          },
+          "hintImage": {
+            "description": "Optional reference image guiding the texture style, as an IMAGEID_<id> URI from an attached image or the store_image tool. When provided, textPrompt may be omitted.",
+            "type": "string"
+          },
           "instance_path": {
             "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
             "type": "string"
           },
-          "parts": {
-            "description": "List of part names to segment the mesh into (max 5). Example: [\"head\", \"body\", \"tail\"].",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "keepExistingUv": {
+            "description": "Keep the source mesh's existing UV layout instead of generating new UVs. Defaults to false.",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "Generation mode. \"Quality\": 4K PBR textures. \"Fast\": color map only, quicker.",
+            "enum": [
+              "Fast",
+              "Quality"
+            ],
+            "type": "string"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
+          },
+          "textPrompt": {
+            "description": "Text description of the desired texture/appearance, e.g. \"rusty metal\". Either this or hintImage must be provided.",
+            "type": "string"
           }
         },
         "required": [
-          "parts",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Mesh Segmentation",
+        "title": "Texture Generation",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
@@ -1004,6 +1354,10 @@
       "description": "Generates a scene of models and parts from a text prompt and/or reference images, placed within an optional bounding box, and runs the generated script in the DataModel.",
       "inputSchema": {
         "properties": {
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
+            "type": "boolean"
+          },
           "boundingBoxPosition": {
             "description": "World-space position of the area to generate the scene in.",
             "properties": {
@@ -1124,6 +1478,35 @@
       }
     },
     {
+      "name": "script_grep",
+      "title": "Grep Search",
+      "description": "Runs a search for a string pattern over all script contents in the game. To avoid overwhelming output, the results are capped at 50 matches.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "description": "The string or Luau pattern to search for.",
+            "type": "string"
+          },
+          "studio_id": {
+            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "studio_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Grep Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "wait_job_finished",
       "title": "Wait Job Finished",
       "description": "Wait for a background job to finish. Returns the final status and details when the job reaches a terminal state (Completed, Failed, or Cancelled).\n\nPass the jobId returned when a tool was called with its 'async' argument set to true.\n\nOnly call this tool when:\n- The user EXPLICITLY asks to wait for a backgrounded job to finish (e.g. \"wait for it to complete\", \"let me know when it's done\")\n- You need to confirm a job's result before performing a follow-up action that depends on it\n\nIf the job is still running when the wait ends, the status is Running. Call this tool again with the same jobId to keep waiting.",
@@ -1159,7 +1542,7 @@
     {
       "name": "generate_procedural_model",
       "title": "Primitive Generation",
-      "description": "Creates 3D objects built from primitive parts (blocks, spheres, cylinders, wedges) as a ProceduralModel with configurable attributes.\nUse this tool when the user wants to:\n- Create or build a 3D object, model, character, creature, vehicle, building, scenery, or any physical thing in the workspace\n- Generate something from a reference image\n- Create an object with tunable parameters (e.g. \"add attributes to control head size, arm length, color\")\n- Build anything described as \"procedural\", \"parametric\", \"configurable\", or \"with attributes\"\n\nThe output is a ProceduralModel: a scripted model whose appearance is controlled by user-editable attributes (like size, color, proportions). The user can tweak these attributes after generation without regenerating.\n\nThe tool automatically inserts the generated model into the workspace. You do not need to run any code afterward.\n\nCRITICAL: This is a long-running generative tool. Default to calling it with the 'async' argument set to true, which runs the generation in the background and returns immediately with a jobId. Handle other tasks while the generation is in-progress, and only call the 'wait_job_finished' tool when you absolutely need the result.",
+      "description": "Creates a ProceduralModel: a data-driven container Instance whose attributes (Size, counts, colors, etc.) drive a Luau generator which fills the container with primitive Parts and other Instances. ProceduralModels automatically regenerate when an attribute changes, allowing instant reconfiguration. Best for buildings, structures, furniture, machines, vehicles, and stylized or blocky objects.\n\n## Why use it\n- Variations: generate once, clone, and set different attributes (trees of different heights, houses with different floor counts). One AI call instead of many.\n- Fit to scene: resize or restyle by setting attributes.\n- Functional: parts are separately named and scriptable.\nPrefer it over assembling Parts with execute_luau for anything beyond a few primitives.\n\n## Attributes\nYou design them, even if the user asked for none: pick 3-8 that matter for how the object is used (see prompt).\n\n## After generation\nRead attributes with inspect_instance; change them with execute_luau via instance:SetAttribute(name, value).\n\n## Use instead\n- generate_mesh: organic, detailed, or realistic objects.\n\nLong-running: use async=true; call wait_job_finished only when you need the result.",
       "inputSchema": {
         "properties": {
           "async": {
@@ -1175,7 +1558,7 @@
             "type": "string"
           },
           "prompt": {
-            "description": "A text description of what to create and what attributes to expose.\nPass the user's own words. If they mention specific configurable properties (e.g. \"head size\", \"arm length\", \"wheel count\"), include those in the prompt so the generated model exposes them as editable attributes.\nIf an image is attached and the user gave no text description, pass an empty string.\nDo NOT describe or interpret the attached image \u2014 only pass the user's own words.\n",
+            "description": "A text description of what to create and what attributes to expose.\nStart from the user's own words, then list the attributes you designed (e.g. \"head size\", \"arm length\", \"wheel count\") so the generated model exposes them as editable attributes.\nIf an image is attached and the user gave no text description, pass only those attributes, or an empty string.\nDo NOT describe or interpret the attached image.\n",
             "type": "string"
           },
           "segmentation": {
@@ -1212,6 +1595,13 @@
       "description": "Generates new R15+ animations from a prompt, or upscales an existing R6 animation to R15.\nUse this tool whenever the user wants to create an animation, motion, or movement for a character.\nPass a 'textPrompt' to create a new animation, or an 'inputAssetId' to upscale an existing R6 animation.",
       "inputSchema": {
         "properties": {
+          "datamodel_type": {
+            "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
+            "enum": [
+              "Edit"
+            ],
+            "type": "string"
+          },
           "duration": {
             "description": "Length of the animation in seconds (1 to 30). Only pass this if the user asks for a specific duration; otherwise the best duration is chosen automatically.",
             "type": "number"
@@ -1221,7 +1611,7 @@
             "type": "string"
           },
           "instance_path": {
-            "description": "Full Studio path to the rig Model to animate, e.g. \"Workspace.Rig1\", preferably from inspect_instance. Only pass this if the user specifies a rig. Otherwise omit it, and the tool will use the rig selected in Studio, or insert a default rig if none is selected.",
+            "description": "External MCP clients: don't pass this. The result isn't previewed on a rig, so the tool doesn't need one. Studio Assistant: full Studio path to the rig Model to animate, e.g. \"Workspace.Rig1\", preferably from inspect_instance. Only pass this if the user names a rig. If you omit it, the tool animates the selected rig if there is one. Otherwise the tool inserts a default R15 rig to play the animation on.",
             "type": "string"
           },
           "studio_id": {
@@ -1234,6 +1624,7 @@
           }
         },
         "required": [
+          "datamodel_type",
           "studio_id"
         ],
         "type": "object"
@@ -1247,44 +1638,35 @@
       }
     },
     {
-      "name": "generate_texture",
-      "title": "Texture Generation",
-      "description": "Re-textures an existing mesh using AI, given a text prompt describing the desired look. Requires a source MeshPart or Model. Replaces the source in place.",
+      "name": "segment_mesh",
+      "title": "Mesh Segmentation",
+      "description": "Segments an existing mesh into named sub-parts using AI. Requires a source MeshPart or Model and up to 5 part names (e.g. [\"head\", \"body\", \"tail\"]). Returns a new Model containing the segmented parts, inserted as a sibling of the source. Use this to make an existing single-piece mesh functional (e.g. separate a door so it can be hinged). Name parts after the pieces that must move.",
       "inputSchema": {
         "properties": {
-          "hintImage": {
-            "description": "Optional reference image guiding the texture style. When provided, textPrompt may be an empty string.",
-            "type": "object"
-          },
           "instance_path": {
             "description": "Full Studio path to the source MeshPart or Model, e.g. \"Workspace.Model1.Part2\". Resolved directly \u2014 no live Studio selection required. If omitted, falls back to the current Studio selection (which must be exactly one MeshPart or Model).",
             "type": "string"
           },
-          "model": {
-            "description": "Generation mode. \"Fast\" (default) trades quality for speed. \"Quality\" is a research preview and can vary in results; it first generates a reference image from an automatically selected view, so it takes longer.",
-            "enum": [
-              "Fast",
-              "Quality"
-            ],
-            "type": "string"
+          "parts": {
+            "description": "List of part names to segment the mesh into (max 5). Example: [\"head\", \"body\", \"tail\"].",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
-          },
-          "textPrompt": {
-            "description": "Text description of the desired texture/appearance, e.g. \"rusty metal\".",
-            "type": "string"
           }
         },
         "required": [
-          "textPrompt",
+          "parts",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Texture Generation",
+        "title": "Mesh Segmentation",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
@@ -1292,11 +1674,15 @@
       }
     },
     {
-      "name": "list_roblox_skills",
-      "title": "List Skills",
-      "description": "Call this first, before you answer any Roblox question or start any Roblox task, even a how-to question or a one-line change.\n\nRoblox changes faster than your training: engine APIs, services, limits and recommended patterns are added and replaced often, and what you remember of them is often missing, out of date or wrong. Code and answers built on that memory are the most common cause of broken, insecure or outdated Roblox games.\n\nRoblox skills close that gap. Each skill is a current guide to one area of Roblox work, from Roblox or from the creator: the APIs to use, best practices, step-by-step procedures and scripts, written to be followed as is.\n\nThis tool returns every skill in this Studio with when to use each. Read the list, load each skill that fits the request with get_roblox_skill, and base your answer or work on it. When no skill fits, use the Roblox documentation instead of memory.\n\nTo load a skill, call get_roblox_skill with {\"skill_name\": \"<name from this list>\"}, for example {\"skill_name\": \"rbx-open-cloud-usage\"}.\n\nSkills (name: when to use it):\n- rbx-configs-experimentation: change values live without a restart via ConfigService; feature flags, A/B tests, live-ops\n- rbx-convert-to-streaming: Convert a non-streaming Roblox game to use streaming or fix streaming bugs and anti-patterns.\n- rbx-create-skill: create, edit, update or rename a custom skill\n- rbx-debug: breakpoints and thread inspection to debug scripts at runtime, beyond print debugging\n- rbx-device-simulator-lua: test UI across devices and orientations with the Device Simulator\n- rbx-docs-search: look up current Roblox docs (Engine API, creator guides, Cloud API) with http_get\n- rbx-import-asset: import a model from Blender, Maya or an FBX/glTF file into Studio via Open Cloud upload\n- rbx-input-action-system: The skill for any input or controls work on Roblox, whether keyboard, mouse, gamepad, or touch....\n- rbx-instrument-analytics: audit and add AnalyticsService economy, funnel and custom events\n- rbx-luau-heap-profiling: \"Profile Luau heap memory and debug memory leaks in Roblox experiences. Use when the user reports...\n- rbx-network-simulator: simulate latency, packet loss, 3G/4G; measure lag, desync, rubber-banding\n- rbx-open-cloud-usage: create or manage developer products, game passes, assets, settings with open_cloud_invoke\n- rbx-perf-profiling: MicroProfiler data for CPU/GPU bottlenecks, frame spikes and memory by subsystem\n- rbx-permissions: Open Cloud scopes, 403s, 'not granted' errors, HTTP allowlist, data store access\n- rbx-process-receipt-misuse: \"Audit Developer Product receipt handling for ProcessReceipt misuse \u2014 out-of-experience...\n- rbx-scene-analysis: SceneAnalysisService: rendering, memory, instance counts and leaks in a place\n- rbx-unit-test: write, run and debug Luau unit tests for ModuleScripts",
+      "name": "get_permissions",
+      "title": "Get Permissions",
+      "description": "Lists every Assistant permission for one experience: which Open Cloud scopes and script capabilities are allowed, the allowed HTTP domains, whether scripts can use the network, and the approved upload directories. With a place open it reports that experience; pass experience_id for another one. With no place open and no experience_id, it reports the default permissions that experiences you own directly follow until they have their own. To change permissions or http_domains, call request_permission_change with the entries' keys; requests_enabled and elicitation_supported say whether that can work here.",
       "inputSchema": {
         "properties": {
+          "experience_id": {
+            "description": "Universe id. Defaults to the open experience. With no place open and none given, returns the default permissions for your own experiences.",
+            "type": "integer"
+          },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
             "type": "string"
@@ -1308,53 +1694,11 @@
         "type": "object"
       },
       "annotations": {
-        "title": "List Skills",
+        "title": "Get Permissions",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "anthropic/alwaysLoad": true
-      }
-    },
-    {
-      "name": "create_skill",
-      "title": "Create Skill",
-      "description": "Create a new custom skill. The skill will be published and immediately available to the assistant.",
-      "inputSchema": {
-        "properties": {
-          "skill_body": {
-            "description": "The markdown body content \u2014 instructions the agent follows when the skill is invoked.",
-            "type": "string"
-          },
-          "skill_description": {
-            "description": "One-line description of what the skill does and when to use it. Written in third person.",
-            "type": "string"
-          },
-          "skill_name": {
-            "description": "Unique name for the skill. Lowercase letters, numbers, underscores, dashes only. Cannot start with 'rbx-'.",
-            "type": "string"
-          },
-          "studio_id": {
-            "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill_name",
-          "skill_description",
-          "skill_body",
-          "studio_id"
-        ],
-        "type": "object"
-      },
-      "annotations": {
-        "title": "Create Skill",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     {
@@ -1453,6 +1797,14 @@
       "description": "Generate a new rigged, animatable R15 avatar (body, head, and clothing) from a text prompt using Roblox's avatar creation pipeline, then upload it as a persistent asset and insert it into Workspace in front of the camera. Use this when the user asks to create, generate, or design a new avatar or character from a description. To rig a Model that already exists in the place, use auto_setup_avatar instead. Long-running (usually several minutes): prefer setting 'async' to true and only call wait_job_finished when you need the result.",
       "inputSchema": {
         "properties": {
+          "async": {
+            "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
+            "type": "boolean"
+          },
+          "attachedImageUri": {
+            "description": "Image URI (IMAGEID_<id>) of a reference image, from an attachment or store_image. textPrompt may then be empty.",
+            "type": "string"
+          },
           "avatarName": {
             "description": "Short name for the avatar in Workspace, two to four words, e.g. 'Silver Knight'. Omit to use a numbered default name.",
             "type": "string"
@@ -1462,10 +1814,11 @@
             "type": "boolean"
           },
           "pipelineName": {
-            "description": "npc generates the avatar with clothing baked in. modesty generates the body only, with a modesty layer. Omit to use the default.",
+            "description": "Which generation pipeline to use. npc: an avatar with its clothing baked into the body, so everything is a single mesh. Use for a finished character (e.g. an NPC) whose outfit will not be changed. platform: an avatar body plus its outfit as a set of separate clothing items. Use when the user wants to swap, edit, remove, or reuse individual clothing pieces. modesty: only the avatar body with a modesty layer, no clothing. Use when the user wants a base body to dress separately. Omit to use the default.",
             "enum": [
               "npc",
-              "modesty"
+              "modesty",
+              "platform"
             ],
             "type": "string"
           },
@@ -1497,14 +1850,69 @@
       }
     },
     {
-      "name": "start_stop_play",
-      "title": "Start/Stop Play",
-      "description": "Start play the game or stop the play.",
+      "name": "open_cloud_invoke",
+      "title": "Open Cloud Request",
+      "description": "Sends an authenticated request to a Roblox Open Cloud API and returns the status code and response body.\n\nAuthentication is handled automatically: the request runs with the Assistant's permissions, using an access token limited to the Open Cloud scopes the creator has granted. Never pass API keys or auth headers yourself.\n\nUsage:\n- endpoint is the path under https://apis.roblox.com, starting with / and including any query string (for example /cloud/v2/universes/123/developer-products). Full URLs are not accepted.\n- body is a JSON-encoded string, sent with Content-Type: application/json by default.\n- bodyEncoding \"multipart\" sends body as multipart/form-data instead, for endpoints that only accept form data (such as developer product and game pass create or update). body must then be a JSON object whose keys become form fields; no files are needed.\n- scopes lists the Open Cloud scopes the endpoint needs, for example [\"universe:write\"]. Optional, but passing them produces a precise error if the creator has not granted one.\n- Read the endpoint's reference at https://create.roblox.com/docs/cloud with http_get to find its endpoint, method, body shape, and required scopes.\n\nErrors:\n- A denied or ungranted scope, or a 403 response, means the creator has not allowed that permission. Ask them to enable it in the Assistant MCP Permissions settings. Do not try to work around it.\n- The exception is a 403 whose body reports a blocked request (error code 9009 or \"WAF Blocked Request\"). That is a request-level block, not a permission problem, and granting scopes will not fix it.\n- A 401 response means the token was rejected. Retry once.\n- A 415 response usually means the endpoint expects multipart/form-data. Retry with bodyEncoding \"multipart\".\n\nExamples:\n- open_cloud_invoke(method: \"GET\", endpoint: \"/cloud/v2/universes/123\", scopes: [\"universe:read\"])\n- open_cloud_invoke(method: \"PATCH\", endpoint: \"/cloud/v2/universes/123?updateMask=voiceChatEnabled\", body: '{\"voiceChatEnabled\":true}', scopes: [\"universe:write\"])\n- open_cloud_invoke(method: \"POST\", endpoint: \"/game-passes/v1/universes/123/game-passes\", body: '{\"name\":\"VIP\",\"description\":\"VIP access\",\"isForSale\":\"true\",\"price\":\"100\"}', bodyEncoding: \"multipart\", scopes: [\"game-pass:write\"])\n\nFile uploads:\n- files uploads local asset files as a multipart/form-data request. Each entry is { name, path, contentType? }: name is the form field (the Assets API uses \"fileContent\"), path is an absolute path on the creator's machine, and contentType defaults from the file extension.\n- With files, body must be a JSON object whose keys become form fields. Object values are JSON-encoded, so pass the Assets API \"request\" field as an object.\n- Only asset files can be uploaded (ase, aseprite, bmp, fbx, flac, glb, gltf, jpeg, jpg, mov, mp3, mp4, ogg, png, rbxm, rbxmx, tga, wav), up to 5 files of 20 MB each.\n- Files must be inside a directory the creator has approved in Assistant Settings -> MCP Permissions. If a file is rejected, ask the creator to approve its directory there.\n- Asset uploads return an operation. Poll GET /assets/v1/operations/{operationId} until done is true to get the asset ID.\n- Set creationContext.creator to the signed-in user's userId, or the groupId when the place is group-owned.\n- Upload images with assetType \"Image\"; a \"Decal\" upload's ID doesn't load in texture properties.\n- open_cloud_invoke(method: \"POST\", endpoint: \"/assets/v1/assets\", body: '{\"request\":{\"assetType\":\"Model\",\"displayName\":\"Tree\",\"description\":\"A tree\",\"creationContext\":{\"creator\":{\"userId\":\"<creatorUserId>\"}}}}', files: [{ name: \"fileContent\", path: \"/Users/me/tree.fbx\" }], scopes: [\"asset:read\", \"asset:write\"])\n",
       "inputSchema": {
         "properties": {
-          "is_start": {
-            "description": "true to start the game, false to stop the game and return to edit mode.",
-            "type": "boolean"
+          "body": {
+            "description": "JSON-encoded request body. Omit for GET and DELETE. With files or bodyEncoding \"multipart\", a JSON object of form fields.",
+            "type": "string"
+          },
+          "bodyEncoding": {
+            "description": "How body is sent. \"json\" (the default without files) sends application/json. \"multipart\" (the default with files) sends multipart/form-data, with or without files. Requires POST, PUT, or PATCH.",
+            "enum": [
+              "json",
+              "multipart"
+            ],
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "Open Cloud path under https://apis.roblox.com, starting with / and including any query string.",
+            "type": "string"
+          },
+          "files": {
+            "description": "Local files to upload as multipart/form-data. Requires POST, PUT, or PATCH.",
+            "items": {
+              "properties": {
+                "contentType": {
+                  "description": "MIME type for the file part. Defaults from the file extension.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Form field name, such as \"fileContent\".",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Absolute path to a local asset file.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "method": {
+            "description": "HTTP method.",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Open Cloud scopes the endpoint requires, such as \"universe:read\" or \"game-pass:write\".",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "studio_id": {
             "description": "Selects Roblox Studio instance, use the list_roblox_studios tool to get available instances",
@@ -1512,23 +1920,24 @@
           }
         },
         "required": [
-          "is_start",
+          "endpoint",
+          "method",
           "studio_id"
         ],
         "type": "object"
       },
       "annotations": {
-        "title": "Start/Stop Play",
+        "title": "Open Cloud Request",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     {
       "name": "user_keyboard_input",
       "title": "User Keyboard Input",
-      "description": "Send one or more keyboard inputs to the game in order. Each step is keyDown, keyUp, keyPress (keyDown then keyUp), textInput, or wait.",
+      "description": "Send one or more keyboard inputs to the game in order. Each step is keyDown, keyUp, keyPress (keyDown then keyUp), textInput, or wait. To type into a plugin window (e.g. Explorer's search box), set plugin_gui_id and first focus the field by clicking it with user_mouse_input and the same plugin_gui_id, locating the field from the DataModel with execute_luau as user_mouse_input describes.",
       "inputSchema": {
         "properties": {
           "actions": {
@@ -1547,7 +1956,7 @@
                   "type": "string"
                 },
                 "instance_path": {
-                  "description": "The instance path that the keyboard input should be sent to. for example: \"LocalPlayer.PlayerGui.Frame\", \"game.Workspace.Folder.Frame\". The path should start with game, LocalPlayer, or Workspace.",
+                  "description": "The instance path that the keyboard input should be sent to. for example: \"LocalPlayer.PlayerGui.Frame\", \"game.Workspace.Folder.Frame\". The path should start with game, LocalPlayer, or Workspace. Not supported with plugin_gui_id.",
                   "type": "string"
                 },
                 "key_code": {
@@ -1835,7 +2244,16 @@
                     "ButtonUp",
                     "ButtonDown",
                     "ButtonLeft",
-                    "ButtonRight"
+                    "ButtonRight",
+                    "RotationRate",
+                    "PitchRate",
+                    "YawRate",
+                    "RollRate",
+                    "LinearAcceleration",
+                    "Gravity",
+                    "PitchTilt",
+                    "RollTilt",
+                    "SpatialOrientation"
                   ],
                   "type": "string"
                 },
@@ -1858,8 +2276,13 @@
           "datamodel_type": {
             "description": "The target datamodel to operate on, the tool can only be performed in those datamodel types. call get_studio_state to get current available datamodel types. if the target datamodel is not available in current mode, consider using start_stop_play to switch to the desired mode and then use the tools. This is a required argument.",
             "enum": [
-              "Client"
+              "Client",
+              "Edit"
             ],
+            "type": "string"
+          },
+          "plugin_gui_id": {
+            "description": "Optional. A plugin_gui_id from list_plugin_guis. Omit to send keys to the game. When set, keyboard input goes to that plugin window (e.g. Explorer) in whichever DataModel owns it, and datamodel_type only needs to be one that is available in the current mode. Focus the target text field first by clicking it with user_mouse_input and the same plugin_gui_id. instance_path is not supported in this mode.",
             "type": "string"
           },
           "studio_id": {
@@ -1922,12 +2345,16 @@
     {
       "name": "generate_mesh",
       "title": "Mesh Generation",
-      "description": "Generates a textured mesh from a prompt using AI.",
+      "description": "Generates a textured 3D mesh from a text prompt and inserts it as a Model. Best for organic, detailed, or realistic objects.\n\nSegmentation makes the mesh functional: each named MeshPart can be scripted independently (spin wheels, hinge a door, open a lid). A single-piece mesh only moves as a whole.\n\n## Segmentation\n- Object will move or be scripted (door, vehicle, chest, lever): segmentation=\"explicit\" with partNames for each moving piece plus the static rest, e.g. [\"frame\", \"door\", \"handle\"]. Max 8.\n- Decorative, no parts named: omit (auto).\n- User asks for one piece, or background props: \"none\".\nWhen unsure, prefer segmented.\n\n## After generation\nGet part paths with search_game_tree, then add behavior with multi_edit or execute_luau. To make an existing single-piece mesh functional, use segment_mesh instead of regenerating.\n\n## Use instead\n- generate_procedural_model: tunable dimensions, variations, structures, stylized or blocky objects.\n\nLong-running: use async=true; call wait_job_finished only when you need the result.",
       "inputSchema": {
         "properties": {
           "async": {
             "description": "Run this tool asynchronously and return immediately with a jobId, without blocking on completion. Use this when you want to kick off the work (e.g. several generations at once, or when the user does not need to wait for the result) and continue with other tasks. The tool runs in the background and updates its own UI. Poll the returned jobId with the wait_job_finished tool only when you actually need the final result. If you DO need the result before proceeding, omit this argument (or set it false) and call the tool normally.",
             "type": "boolean"
+          },
+          "hintImage": {
+            "description": "Optional reference image of the object to generate, as an IMAGEID_<id> URI from an attached image or the store_image tool. When provided, textPrompt may be omitted; without a textPrompt, segmentation defaults to \"none\".",
+            "type": "string"
           },
           "maxTriangles": {
             "description": "The maximum number of triangles for the generated mesh. If provided, this must be between 12 and 20000 (inclusive).",
@@ -1938,7 +2365,7 @@
             "type": "string"
           },
           "segmentation": {
-            "description": "Controls how the mesh is broken into parts. Pick based on the user's wording:\n- Omit (or \"auto\"): user did NOT mention parts/segmentation (e.g. \"generate a car\"). The tool will derive parts automatically via an internal LLM call.\n- \"none\": user explicitly asked for no parts / a single piece (e.g. \"generate a car with no parts\", \"as one mesh\", \"single piece\").\n- \"explicit\": user named specific parts (e.g. \"a car with body and wheels\"). You MUST also pass partNames with the user's listed parts (max 8).\n",
+            "description": "Controls how the mesh is broken into parts:\n- \"explicit\": the object will move or be scripted (door, vehicle, chest, lever), or the user named parts. You MUST also pass partNames: each moving piece plus the static rest (max 8).\n- Omit (or \"auto\"): decorative object and no parts named. The tool derives parts automatically.\n- \"none\": the user asked for one piece, or a background prop.\nWhen unsure, prefer segmented.\n",
             "enum": [
               "auto",
               "none",
@@ -1974,12 +2401,11 @@
             "type": "string"
           },
           "textPrompt": {
-            "description": "The text prompt describing the mesh to generate.",
+            "description": "The text prompt describing the mesh to generate. Either this or hintImage must be provided.",
             "type": "string"
           }
         },
         "required": [
-          "textPrompt",
           "studio_id"
         ],
         "type": "object"

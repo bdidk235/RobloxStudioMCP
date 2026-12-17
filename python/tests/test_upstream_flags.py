@@ -53,8 +53,8 @@ from roblox_studio_mcp.upstream import TRUST_UPSTREAM  # noqa: E402
 #: this snapshot was captured. Pinned by name and value: if a build flips one,
 #: the failure is here rather than in a wrong answer about what is hidden.
 PINNED_DEFAULTS = {
-    # Tool flags this build defines and hides.
-    "FFlagAssistantCapturePluginGuiTool": False,
+    # Tool flags whose recorded defaults matter to tool visibility.
+    "FFlagAssistantCapturePluginGuiTool": True,
     "FFlagMCPAssistantSlashCommandMenu2": False,
     "DFFlagSafetyServiceScreenshotAMCPublish": False,
     # A tool flag this build defines and shows: the contrast case. Without it,
