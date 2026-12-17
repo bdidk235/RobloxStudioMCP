@@ -60,6 +60,15 @@ the cap. Read the live figures from `contract/tools.json` rather than from prose
 prose figures here have drifted before, and `test_contract.py` derives its own cap
 from the contract so the gate cannot.
 
+For the relayed upstream surface (read-only check + refresh flow), use
+`python -m roblox_studio_mcp.doctor` / `contract/build_upstream.py` as documented in
+`AGENTS.md` ("Upstream tool checks (Windows)") or run
+`powershell -ExecutionPolicy Bypass -File contract\check_upstream.ps1`. For the
+automated Windows flow (parks/restores ClientAppSettings, launches a throwaway
+Studio it owns, captures default+overrides, stops it, runs contract tests), run
+`python contract/refresh_upstream.py --check` or `--refresh --profile all`.
+Default snapshots are only refreshed from a Studio-attached, default-profile capture.
+
 ## Evidence discipline
 
 `TODO.md` is the project's institutional memory: what was measured, what is

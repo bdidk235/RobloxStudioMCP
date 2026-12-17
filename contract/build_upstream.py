@@ -67,6 +67,17 @@ Studio relays 41. So `--live` from a shell where Studio is not open writes the
 unfiltered catalog and labels it `profile: default`, which is wrong and looks
 exactly like a correct capture. Launch a Studio first, with the override file
 parked for the default profile.
+
+Quick operator flow (Windows PowerShell, read-only check first)::
+
+    cd /d <repo>
+    set PYTHONPATH=<repo>\\python\\src
+    python -m roblox_studio_mcp.doctor --timeout 30
+    # or: powershell -ExecutionPolicy Bypass -File contract\\check_upstream.ps1
+
+If the live box has ClientAppSettings overrides, default-profile capture is a two-step
+swap (backup+park settings, restart test Studio, capture default, restore, restart,
+capture overrides). The script/report only; it never moves settings.
 """
 
 from __future__ import annotations

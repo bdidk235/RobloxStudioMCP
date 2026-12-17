@@ -248,9 +248,11 @@ the prose did. `test_contract.py` likewise derives its caps from the contract
 rather than hardcoding them, so **the enforcement was never the thing that
 drifted** - only the documentation was.
 
-New surface is funded by trimming existing descriptions, never by raising the
-cap. The tool list is paid on every call, every session: a cap raise is a real
-cost, so it is a decision for the user, not a silent change.
+New surface is funded by trimming existing descriptions, never by raising the cap.
+
+## Upstream checks
+Read-only: `check_upstream.ps1` / `refresh_upstream.py --check`.
+Refresh (Windows): `refresh_upstream.py --refresh --profile all`.
 
 ## Short commits
 
