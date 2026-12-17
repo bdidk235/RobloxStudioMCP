@@ -364,6 +364,25 @@ def _require_str(arguments: Dict[str, Any], field: str) -> str:
     return value
 
 
+def _optional_int(
+    arguments: Dict[str, Any], field: str, *, minimum: int
+) -> Optional[int]:
+    value = arguments.get(field)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"{field} must be an integer, got {describe(value)}.",
+        )
+    if value < minimum:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"{field} must be at least {minimum}, got {describe(value)}.",
+        )
+    return value
+
+
 def _error_payload(exc: BaseException) -> Dict[str, Any]:
     """A JSON-RPC error carrying a stable code and structured data.
 
@@ -750,19 +769,19 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_manage_instance",
             description=(
-                "Studios and places: list/launch/stop/places/make_place. stop "
-                "TERMINATES a process, irreversibly: dry-run it first. Launch "
-                "needs a place. A launch that starts but cannot be identified "
-                "returns started_but_unidentified: do not relaunch, read the "
-                "Studio log. list returns processes and mesh unjoined: pair "
-                "them yourself."
+                "Studios/places: list, launch (place_path), launch_uri "
+                "(place_id by URI), stop (IRREVERSIBLE; dry-run it first), places "
+                "(cached places), make_place (download/cache place; default "
+                "95206881; temp copy). A launch that starts unaddressed returns "
+                "started_but_unidentified: do not relaunch, read Studio log. "
+                "list's processes/mesh are unjoined: pair them."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["list", "launch", "stop", "places", "make_place"],
+                        "enum": ["list", "launch", "launch_uri", "stop", "places", "make_place"],
                         # No `default`. `action` is required, so a default could
                         # never apply - and advertising one tells the caller the
                         # argument is optional, which is the "default in
@@ -792,6 +811,20 @@ _EXTENDED_TOOLS.extend(
                     "place_path": {
                         "type": "string",
                         "description": "For launch: the place file to open.",
+                    },
+                    "place_id": {
+                        "type": "integer",
+                        "description": (
+                            "For launch_uri or make_place: Roblox place id. "
+                            "make_place defaults to 95206881 (baseplate)."
+                        ),
+                    },
+                    "universe_id": {
+                        "type": "integer",
+                        "description": (
+                            "For launch_uri only: universe id. Omit to derive "
+                            "it from place_id; pass 0 for a template/no universe."
+                        ),
                     },
                 },
                 "required": ["action"],
@@ -1394,12 +1427,24 @@ async def _call_manage_instance(
             "as unproven when two Studios share one place name."
         )
     elif action == "places":
-        result = {"action": action,
-                  "candidates": await asyncio.to_thread(inst.list_place_candidates)}
+        result = {
+            "action": action,
+            "default_place_id": inst.DEFAULT_PLACE_ID,
+            "cached": await asyncio.to_thread(inst.list_cached_places),
+        }
     elif action == "make_place":
-        made = await asyncio.to_thread(inst.make_throwaway_place)
-        result = {"action": action, "place_path": made,
-                  "next": "pass this as place_path to action=launch"}
+        requested = _optional_int(arguments, "place_id", minimum=1)
+        try:
+            info = await asyncio.to_thread(inst.make_throwaway_place_info, requested)
+        except inst.PlaceDownloadError as exc:
+            raise ToolError(
+                exc.code, exc.message, tool="extended_manage_instance"
+            ) from None
+        result = {
+            "action": action,
+            **info,
+            "next": "pass place_path to action=launch, or use action=launch_uri with the same place_id",
+        }
     elif action == "launch":
         place = arguments.get("place_path")
         if not place:
@@ -1409,6 +1454,26 @@ async def _call_manage_instance(
                 "or action='make_place' to choose one.",
             )
         result = {"action": action, **await inst.launch_instance(place)}
+    elif action == "launch_uri":
+        place_id = _optional_int(arguments, "place_id", minimum=1)
+        if place_id is None:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                "place_id is required for action='launch_uri' (95206881 is the "
+                "baseplate template).",
+            )
+        universe_id = _optional_int(arguments, "universe_id", minimum=0)
+        uri = await inst.launch_via_uri(place_id, universe_id)
+        result = {
+            "action": action,
+            "place_id": place_id,
+            "uri": uri,
+            "opened": True,
+            "note": (
+                "The protocol handler starts Studio asynchronously; call "
+                "action='list' or extended_list_studios for the new studio_id."
+            ),
+        }
     elif action == "stop":
         if not studio_id:
             raise ToolError(

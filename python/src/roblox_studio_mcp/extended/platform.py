@@ -264,6 +264,35 @@ def autosave_dirs() -> List[str]:
     ]
 
 
+def place_cache_dir() -> str:
+    """Per-user cache for downloaded place files.
+
+    Overridable with ``ROBLOX_STUDIO_PLACE_CACHE`` so tests and callers can
+    redirect it without touching a real user cache.
+    """
+    override = os.environ.get("ROBLOX_STUDIO_PLACE_CACHE", "").strip()
+    if override:
+        return os.path.abspath(override)
+    if is_windows():
+        return os.path.join(
+            os.environ.get("LOCALAPPDATA", ""), "RobloxStudioMCP", "places"
+        )
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(home(), ".cache")
+    return os.path.join(base, "roblox-studio-mcp", "places")
+
+
+def studio_cookie_store() -> str:
+    """Windows Studio's DPAPI-backed cookie store, or ``""`` elsewhere."""
+    if is_windows():
+        return os.path.join(
+            os.environ.get("LOCALAPPDATA", ""),
+            "Roblox",
+            "LocalStorage",
+            "RobloxCookies.dat",
+        )
+    return ""
+
+
 def describe_installs() -> List[Dict[str, Any]]:
     """What is actually in ``Versions\\*``, and what each entry is.
 

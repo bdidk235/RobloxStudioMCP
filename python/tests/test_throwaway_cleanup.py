@@ -1,10 +1,10 @@
 """Temp place copies are owned and guarded.
 
-``make_throwaway_place`` copies a baseplate to a ``roblox-studio-*.rbxl`` temp
-file that Studio holds open while it runs, so nothing here can delete it at
-exit: the exit is unobservable without a process handle, and on Windows the
-remove fails while Studio holds the file. The policy is therefore explicit
-rather than automatic - the caller removes its copy with
+``make_throwaway_place`` copies a cached/downloaded place to a
+``roblox-studio-*.rbxl`` temp file that Studio holds open while it runs, so
+nothing here can delete it at exit: the exit is unobservable without a process
+handle, and on Windows the remove fails while Studio holds the file. The policy
+is therefore explicit rather than automatic - the caller removes its copy with
 ``cleanup_throwaway_place`` when done. The guard is the load-bearing part: a
 cleanup call must never remove a file this project did not make.
 """
@@ -27,13 +27,20 @@ def _source_file(directory):
     return source
 
 
+def _cached(source, cached=True):
+    return mock.patch.object(
+        inst._places, "ensure_place", return_value=(source, cached)
+    )
+
+
 class MakeThrowawayPlace(unittest.TestCase):
     def test_copy_lands_in_the_temp_dir_with_the_guarded_name(self):
         with tempfile.TemporaryDirectory() as home:
             source = _source_file(home)
-            with mock.patch.object(inst, "find_baseplate", return_value=source):
+            with _cached(source) as ensured:
                 made = inst.make_throwaway_place()
             try:
+                ensured.assert_called_once_with(inst.DEFAULT_PLACE_ID)
                 self.assertIsInstance(made, str, made)
                 self.assertEqual(
                     os.path.dirname(os.path.abspath(made)),
@@ -49,10 +56,60 @@ class MakeThrowawayPlace(unittest.TestCase):
                 inst.cleanup_throwaway_place(made)
             self.assertFalse(os.path.exists(made))
 
-    def test_missing_baseplate_still_raises_before_touching_temp(self):
-        with mock.patch.object(inst, "find_baseplate", return_value=None):
-            with self.assertRaises(FileNotFoundError):
+    def test_missing_baseplate_raises_before_touching_temp(self):
+        failure = inst.PlaceDownloadError(
+            "CAPABILITY_DENIED", "Roblox requires authentication"
+        )
+        with mock.patch.object(
+            inst._places, "ensure_place", side_effect=failure
+        ):
+            with self.assertRaises(inst.PlaceDownloadError):
                 inst.make_throwaway_place()
+
+    def test_custom_place_id_is_forwarded(self):
+        with tempfile.TemporaryDirectory() as home:
+            source = _source_file(home)
+            with _cached(source) as ensured:
+                made = inst.make_throwaway_place(95206881)
+            try:
+                ensured.assert_called_once_with(95206881)
+            finally:
+                inst.cleanup_throwaway_place(made)
+
+    def test_info_reports_downloaded_vs_cached(self):
+        with tempfile.TemporaryDirectory() as home:
+            source = _source_file(home)
+            with _cached(source, cached=False):
+                info = inst.make_throwaway_place_info(555)
+            try:
+                self.assertEqual(info["place_id"], 555)
+                self.assertEqual(info["source"], "downloaded")
+                self.assertEqual(info["cache_path"], source)
+                self.assertTrue(os.path.isfile(info["place_path"]))
+            finally:
+                inst.cleanup_throwaway_place(info["place_path"])
+
+    def test_env_override_replaces_default_source_only(self):
+        with tempfile.TemporaryDirectory() as home:
+            source = _source_file(home)
+            with mock.patch.dict(os.environ, {inst.BASEPLATE_ENV: source}):
+                with mock.patch.object(
+                    inst._places, "ensure_place"
+                ) as ensured:
+                    made = inst.make_throwaway_place()
+                try:
+                    ensured.assert_not_called()
+                    with open(made, "rb") as handle:
+                        self.assertEqual(handle.read(), b"stub-place")
+                finally:
+                    inst.cleanup_throwaway_place(made)
+            with mock.patch.dict(os.environ, {inst.BASEPLATE_ENV: source}):
+                with _cached(source) as ensured:
+                    made = inst.make_throwaway_place(777)
+                    try:
+                        ensured.assert_called_once_with(777)
+                    finally:
+                        inst.cleanup_throwaway_place(made)
 
     def test_every_call_mints_a_name_no_other_call_can_have(self):
         """Two copies are two *names*, and that is load-bearing, not incidental.
@@ -72,7 +129,7 @@ class MakeThrowawayPlace(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as home:
             source = _source_file(home)
-            with mock.patch.object(inst, "find_baseplate", return_value=source):
+            with _cached(source):
                 made = [inst.make_throwaway_place() for _ in range(25)]
             try:
                 names = [os.path.basename(path) for path in made]
@@ -86,7 +143,7 @@ class CleanupThrowawayPlace(unittest.TestCase):
     def test_removes_its_own_copy_and_reports_true(self):
         with tempfile.TemporaryDirectory() as home:
             source = _source_file(home)
-            with mock.patch.object(inst, "find_baseplate", return_value=source):
+            with _cached(source):
                 made = inst.make_throwaway_place()
             self.assertTrue(inst.cleanup_throwaway_place(made))
             self.assertFalse(os.path.exists(made))
@@ -94,7 +151,7 @@ class CleanupThrowawayPlace(unittest.TestCase):
     def test_second_remove_reports_false_without_raising(self):
         with tempfile.TemporaryDirectory() as home:
             source = _source_file(home)
-            with mock.patch.object(inst, "find_baseplate", return_value=source):
+            with _cached(source):
                 made = inst.make_throwaway_place()
             self.assertTrue(inst.cleanup_throwaway_place(made))
             self.assertFalse(inst.cleanup_throwaway_place(made))

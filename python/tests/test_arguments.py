@@ -259,10 +259,42 @@ class InapplicableArgumentsAreRefused(unittest.TestCase):
     def test_dry_run_is_refused_for_every_other_action(self):
         from roblox_studio_mcp.extended.errors import ToolError
 
-        for action in ("list", "places", "make_place"):
+        for action in ("list", "places", "make_place", "launch_uri"):
             with self.assertRaises(ToolError, msg=action) as caught:
                 self._call(None, {"action": action, "dry_run": True})
             self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_launch_uri_requires_place_id(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        with self.assertRaises(ToolError) as caught:
+            self._call(None, {"action": "launch_uri"})
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("place_id is required", caught.exception.message)
+
+    def test_place_id_must_be_a_positive_integer(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        for action in ("launch_uri", "make_place"):
+            for bad in (0, -5, "95206881", True):
+                with self.subTest(action=action, bad=bad):
+                    with self.assertRaises(ToolError) as caught:
+                        self._call(None, {"action": action, "place_id": bad})
+                    self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+                    self.assertIn("place_id", caught.exception.message)
+
+    def test_universe_id_must_be_a_non_negative_integer(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        for bad in (-1, "0", False):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ToolError) as caught:
+                    self._call(
+                        None,
+                        {"action": "launch_uri", "place_id": 95206881, "universe_id": bad},
+                    )
+                self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+                self.assertIn("universe_id", caught.exception.message)
 
     def test_dry_run_on_stop_is_not_what_the_guard_refuses(self):
         from roblox_studio_mcp.extended.errors import ToolError

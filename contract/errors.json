@@ -97,8 +97,10 @@
         "accepted": [
           "action",
           "dry_run",
+          "place_id",
           "place_path",
-          "studio_id"
+          "studio_id",
+          "universe_id"
         ]
       }
     }
@@ -222,12 +224,13 @@
         "action": "listt"
       },
       "code": "INVALID_ARGUMENT",
-      "message": "unknown action \"listt\". Accepted: launch, list, make_place, places, stop.",
+      "message": "unknown action \"listt\". Accepted: launch, launch_uri, list, make_place, places, stop.",
       "data": {
         "tool": "extended_manage_instance",
         "received": "listt",
         "accepted": [
           "launch",
+          "launch_uri",
           "list",
           "make_place",
           "places",
@@ -261,6 +264,36 @@
       },
       "code": "INVALID_ARGUMENT",
       "message": "condition must be a non-empty string, got 42."
+    },
+    {
+      "name": "manage: launch_uri without place_id",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch_uri"
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "place_id is required for action='launch_uri' (95206881 is the baseplate template)."
+    },
+    {
+      "name": "manage: make_place invalid place_id",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "make_place",
+        "place_id": 0
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "place_id must be at least 1, got 0."
+    },
+    {
+      "name": "manage: launch_uri invalid universe_id",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch_uri",
+        "place_id": 95206881,
+        "universe_id": -1
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "universe_id must be at least 0, got -1."
     }
   ],
   "deliberately_not_argument_faults": [

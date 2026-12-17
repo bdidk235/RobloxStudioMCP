@@ -341,7 +341,7 @@ with the one to reach for first.
 
 | Tool | Use it for |
 | --- | --- |
-| `extended_manage_instance` | `list`, `places`, `make_place`, `launch`, `stop`. `stop` terminates a process and is irreversible. |
+| `extended_manage_instance` | `list`, `places` (cached places), `make_place` (downloads/caches a place; default 95206881), `launch` (local `place_path`), `launch_uri` (`place_id` via protocol handler), `stop`. `stop` terminates a process and is irreversible. |
 
 **Full detail for every tool** — inputs, outputs, and exact failure modes:
 `docs/index.html` has a catalog, `contract/tools.json` is the generated contract,

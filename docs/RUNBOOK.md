@@ -18,12 +18,16 @@ place: a launch you do not own is a process nobody will stop for you.
 
 ### 1. Launch a place
 
-`extended_manage_instance action=launch place_path=<path>` — the only tool that
-starts a Studio. It returns the `studio_id` it opened; pass it on.
+`extended_manage_instance action=launch place_path=<path>` opens a local place
+file, and `action=launch_uri place_id=<id> [universe_id=<id>]` opens a Roblox
+place through the registered protocol handler. `make_place` downloads/caches a
+place by id (default `95206881` baseplate) and returns a unique temp copy.
 
 - A place is required. A Studio joins the mesh only with one open.
-- Three source kinds are auto-detected: a local `.rbxl`/`.rbxlx`, a template
-  recovery copy (`Template_<id>_AutoRecovery_<n>`), and a real published place.
+- `make_place` reuses its per-user cache; `places` lists cached places.
+- `launch_uri` returns the URI and `opened: true`; Studio attaches
+  asynchronously — call `action=list` or `extended_list_studios` for its
+  `studio_id`.
 - **Ask before saving a place.** Local (`.rbxl`) has **no API** — there is no
   plugin-side save either. Cloud (`AssetService:SavePlaceAsync`) writes to
   Roblox, is rate-limited, and needs `AssetCreateUpdate`. Omitting the id saves

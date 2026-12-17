@@ -3738,3 +3738,38 @@ seam only). No structured Roblox error classification beyond console/protocol
 lines. No assertion that console cleanliness means gameplay correctness.
 `root_path` filtering in grep still happens after the relay's 50-hit cap; a
 matching hit after the cap is invisible.
+
+### make_place downloads/caches by place id; launch_uri action (2026-12-17)
+
+**Implementation.** `extended_manage_instance action=make_place` accepts an
+optional `place_id` (default `DEFAULT_PLACE_ID = 95206881`, the baseplate
+template). `extended/places.py` downloads the place once through Roblox asset
+delivery (`GET /v2/assetId/<id>` -> pre-signed CDN location), caches it under
+the per-user cache (`%LOCALAPPDATA%\\RobloxStudioMCP\\places\\place-<id>.rbxl`
+on Windows; override `ROBLOX_STUDIO_PLACE_CACHE`), and `make_place` copies the
+cached file to a unique `roblox-studio-*.rbxl` temp path per call. Authentication
+uses explicit `ROBLOSECURITY` or `ROBLOX_COOKIE_FILE` when set, otherwise the
+Windows Studio DPAPI store (`RobloxCookies.dat`); the cookie is only sent to a
+Roblox host and never returned/logged/embedded in an error. `action=places` now
+lists cached places instead of Roblox autosave recovery copies.
+
+**Measured live (Windows Python, 2026-12-17).** `ensure_place()` on a cache miss
+decrypted the local Studio store via `powershell.exe` DPAPI (cookie length 959,
+value never printed), got a pre-signed `fts.rbxcdn.com` URL, received a 15,849
+byte gzip body (header `1f 8b`) that decoded to **60,980 bytes** starting
+`<roblox!\\x89\\xff\\r\\n`; wrote
+`C:\\Users\\User\\AppData\\Local\\RobloxStudioMCP\\places\\place-95206881.rbxl`.
+The second call returned `cached=True` without network; `make_place` copied it
+to `C:\\Users\\User\\AppData\\Local\\Temp\\roblox-studio-5lfynh7c.rbxl` (60,980
+bytes) with `source="cache"`, and `cleanup_throwaway_place` returned `True`.
+Unit tests cover v2/CDN host check/no-cookie-on-CDN, gzip decode, auth errors,
+cache reuse/atomic write, custom place ids, and cookie sources (`test_place_cache.py`).
+
+`action=launch_uri` exposes the previously direct-call-only URI route:
+`place_id` required, optional `universe_id`, returns `{uri, opened: true}` and
+does not wait for Studio attach (call `list`/`extended_list_studios`). Unit
+tests drive `platform.open_uri` with the exact four-key URI and derived universe;
+the tool action itself has not yet been live-time-tested against Studio.
+
+**Settles against:** a cache miss downloading on every `make_place` call, a
+cookie value appearing in output/errors, or `launch_uri` omitting either key.

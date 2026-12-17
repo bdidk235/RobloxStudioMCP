@@ -21,11 +21,10 @@ trap that is invisible until it bites:
 
 Choosing a place to open
 ------------------------
-Hardcoding a baseplate path is fragile: Roblox's template autosaves carry a
-rotating suffix and get pruned, so a pinned filename disappears. They are
-discovered by glob instead, newest first, and can be overridden with
-``$ROBLOX_STUDIO_BASEPLATE``. They are recovery copies rather than a template
-meant for reuse, so pass an explicit ``place_path`` when the content matters.
+``make_place`` downloads the place named by ``place_id`` (default 95206881,
+the baseplate template) through Roblox asset delivery and caches the file per
+user; each call copies the cache to a unique temp path. ``$ROBLOX_STUDIO_BASEPLATE``
+overrides the default source with an explicit local file when needed.
 
 Identifying an instance
 -----------------------
@@ -49,7 +48,6 @@ the place file, a published place, or a team create.
 from __future__ import annotations
 
 import asyncio
-import glob
 import os
 import re
 import shutil
@@ -60,15 +58,15 @@ import uuid
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from ..roblox import RobloxStudio
-from . import logid, platform
+from . import logid, platform, places as _places
 from .errors import ToolError, WITNESS_MISMATCH
 
 #: An executable smaller than this is a partially written or absent install.
 #: Re-exported from :mod:`platform`, where it is defined.
 MIN_EXE_BYTES = platform.MIN_EXE_BYTES
 
-#: Optional override for where to find a baseplate, so a caller can point at a
-#: real place instead of a generated one without editing this file.
+#: Optional local-file override for make_place, so a caller can pass a real
+#: place path instead of the downloaded place id.
 BASEPLATE_ENV = "ROBLOX_STUDIO_BASEPLATE"
 
 #: A Studio log filename carries its start time, e.g.
@@ -499,8 +497,8 @@ def _fetch_universe_bytes(url: str, timeout: float) -> bytes:
         return resp.read()
 
 
-async def launch_via_uri(place_id: int, universe_id: Optional[int] = None) -> None:
-    """Hand the URI to the registered protocol handler.
+async def launch_via_uri(place_id: int, universe_id: Optional[int] = None) -> str:
+    """Hand the URI to the registered protocol handler and return it.
 
     ``os.startfile`` rather than ``Popen``: a protocol URI is not an executable,
     and ``Popen`` raises ``FileNotFoundError`` for one.
@@ -508,31 +506,13 @@ async def launch_via_uri(place_id: int, universe_id: Optional[int] = None) -> No
     Async, because the universe is derived from the place unless one is given -
     see :func:`build_launch_uri`.
     """
-    platform.open_uri(await build_launch_uri(place_id, universe_id))
-
-
-def _autosave_dirs() -> List[str]:
-    return platform.autosave_dirs()
-
-
-def find_baseplate() -> Optional[str]:
-    """Newest discovered baseplate, or ``None``.
-
-    Honours ``$ROBLOX_STUDIO_BASEPLATE`` first so a caller can name a real
-    place. Otherwise globs Roblox's template autosaves: their filenames carry a
-    rotating suffix and Roblox prunes them, so pinning an exact name is fragile.
-    """
-    override = os.environ.get(BASEPLATE_ENV, "").strip()
-    if override:
-        return os.path.abspath(override) if os.path.isfile(override) else None
-    rows = list_place_candidates()
-    return rows[0]["path"] if rows else None
+    uri = await build_launch_uri(place_id, universe_id)
+    platform.open_uri(uri)
+    return uri
 
 
 #: ``Template_<placeId>_AutoRecovery_<n>[_<stamp>].rbxl`` - Roblox's template
-#: autosave naming, which carries the place id in the filename. That is the place
-#: a template *is*, and it is what a URI launch needs: a local file has no place
-#: id, so without this the only way to open a template by id is to hardcode one.
+#: autosave naming, which carries the place id in the filename.
 _TEMPLATE_NAME_RE = re.compile(r"^Template_(\d+)_AutoRecovery_")
 
 
@@ -548,36 +528,16 @@ def template_place_id(path: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
-def list_place_candidates() -> List[Dict[str, Any]]:
-    """Places the caller could choose to open, so it does not have to guess.
+DEFAULT_PLACE_ID = _places.DEFAULT_PLACE_ID
+PlaceDownloadError = _places.PlaceDownloadError
 
-    The agent picks; this only enumerates. Roblox's template autosaves are
-    included because they are the usual throwaway choice, but they are recovery
-    copies rather than a template meant for reuse, which is why each row says
-    what it is.
 
-    Each row also carries ``place_id``, taken from the filename, so a template can
-    be opened by id through :func:`build_launch_uri` without anyone hardcoding
-    one. It is ``None`` for a file that is not a Roblox template autosave.
-    """
-    rows: List[Dict[str, Any]] = []
-    for folder in _autosave_dirs():
-        if not os.path.isdir(folder):
-            continue
-        for path in glob.glob(os.path.join(folder, "Template_*_AutoRecovery_*.rbxl")):
-            try:
-                stat = os.stat(path)
-            except OSError:
-                continue
-            rows.append({
-                "path": path,
-                "place_id": template_place_id(path),
-                "bytes": stat.st_size,
-                "modified": stat.st_mtime,
-                "kind": "roblox template autosave (recovery copy)",
-            })
-    rows.sort(key=lambda r: r["modified"], reverse=True)
-    return rows
+def cached_place_path(place_id: int = DEFAULT_PLACE_ID) -> str:
+    return _places.cached_place_path(place_id)
+
+
+def list_cached_places() -> List[Dict[str, Any]]:
+    return _places.list_cached_places()
 
 
 #: Prefix/suffix for temp copies made by :func:`make_throwaway_place`. The guard
@@ -587,40 +547,43 @@ THROWAWAY_PREFIX = "roblox-studio-"
 THROWAWAY_SUFFIX = ".rbxl"
 
 
-def make_throwaway_place() -> str:
-    """Copy a discovered baseplate to a temp file and return the copy.
+def make_throwaway_place_info(place_id: Optional[int] = None) -> Dict[str, Any]:
+    """Download/cache a place (default 95206881), copy it to a temp path.
 
-    A copy, never the original, so a session can be modified without touching
-    anything the user owns or anything Roblox prunes on its own schedule. The
-    caller then passes the returned path to :func:`launch_instance` explicitly.
-
-    **The file is a single ``mkstemp`` entry, not a member of a named folder.**
-    This used to write into a hardcoded ``<temp>/robloxstudio-mcp-baseplates``
-    directory, which was wrong twice over: the name was a constant this project
-    had no business claiming inside a shared system temp directory, and building
-    it with ``os.makedirs`` meant a stale directory could outlive the process that
-    made it. ``tempfile`` already solves both - it picks the platform's own temp
-    location, and guarantees the name is unique rather than rolling a uuid by
-    hand.
-
-    The caller owns the copy: Studio holds the file open while it runs, so
-    nothing here deletes it automatically. Deleting at exit would need a
-    lifetime rule this module cannot observe (Studio's exit), and on Windows
-    the delete fails while Studio holds the file anyway. When done, remove it
-    with :func:`cleanup_throwaway_place`.
+    The cache is reused across calls; each call mints a unique ``mkstemp``
+    copy named ``roblox-studio-*.rbxl``. The caller owns that copy and removes
+    it with :func:`cleanup_throwaway_place`.
     """
-    source = find_baseplate()
-    if not source:
-        raise FileNotFoundError(
-            "no baseplate found. Searched: " + ", ".join(_autosave_dirs())
-        )
+    pid = DEFAULT_PLACE_ID if place_id is None else place_id
+    override = os.environ.get(BASEPLATE_ENV, "").strip()
+    cache_path: Optional[str] = None
+    if place_id is None and override:
+        source = os.path.abspath(override)
+        if not os.path.isfile(source):
+            raise FileNotFoundError(
+                "ROBLOX_STUDIO_BASEPLATE not found: " + source
+            )
+        source_kind = "env override"
+    else:
+        cache_path, was_cached = _places.ensure_place(pid)
+        source = cache_path
+        source_kind = "cache" if was_cached else "downloaded"
     handle, target = tempfile.mkstemp(
         prefix=THROWAWAY_PREFIX, suffix=THROWAWAY_SUFFIX
     )
     os.close(handle)
     shutil.copyfile(source, target)
-    return target
+    return {
+        "place_path": target,
+        "place_id": pid,
+        "source": source_kind,
+        "cache_path": cache_path,
+    }
 
+
+def make_throwaway_place(place_id: Optional[int] = None) -> str:
+    """Copy the cached/downloaded place to a unique temp file and return it."""
+    return str(make_throwaway_place_info(place_id)["place_path"])
 
 def cleanup_throwaway_place(path: str) -> bool:
     """Remove one copy made by :func:`make_throwaway_place`.

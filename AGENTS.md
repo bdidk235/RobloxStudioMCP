@@ -88,7 +88,7 @@ AGENTS.md on 2026-10-03 - they are not specific to this repository.
           not the measurement** - see `docs/EVIDENCE.md`, *The universe id is a
           function of the place id*.
      - *Unsaved local place* - there is **no place id to pass**. Studio reports
-       `PlaceId: 0`, and this project's own copies are named `Baseplate-<n>.rbxl`,
+       `PlaceId: 0`, and this project's own copies are named `roblox-studio-*.rbxl`,
        for which `template_place_id()` returns `None` rather than a fabricated one.
        Pass no `PlaceId`.
      It writes to Roblox's cloud, **not** to disk; it is **rate-limited** per minute
@@ -153,17 +153,14 @@ backstop and the `TypedDict` on `WatchResult` is the actual fix.
 
 ## Launching a Studio
 
-`extended_manage_instance` `action=launch` takes one argument, `place_path`,
-and it must be a **file that exists on disk** - the tool refuses without it and
-has no route by place id. Two routes exist in `extended/instance.py` and their
-traps differ, but only the file one is reachable from a tool; read the one you
-are on.
-
-**URI route** (a published place), dispatched with `os.startfile`;
-`subprocess.Popen` cannot do it. **No tool exposes this**: `launch_via_uri()`
-has no caller in `python/src`, so opening a place by id means calling it
-directly against the repo source - measured 2026-11-08, when that was the only
-way to open place 115059942886966 (universe 10767424665) on request:
+`extended_manage_instance` has two launch actions. `action=launch` takes
+`place_path`, a file that exists on disk. `action=launch_uri` takes `place_id`
+and optional `universe_id`, opened through the protocol handler;
+`make_place` downloads/caches a place (default 95206881 baseplate) and returns
+a unique temp copy, which `launch` opens. The URI route is dispatched with
+`os.startfile`; `subprocess.Popen` cannot do it. Measured 2026-11-08 by direct
+call on place 115059942886966 (universe 10767424665); exposed as a tool action
+2026-12-17:
 
 ```
 roblox-studio:1+task:EditPlace+placeId:<id>+universeId:<id>
@@ -219,7 +216,7 @@ which adds **17** tools on top of the raw Studio MCP tools:
 - `extended_skill` - transport skills, read before driving the transport
 - `extended_studio_identity` / `extended_list_studios` - instance targeting
 - `extended_wait_for` - host-side polling, the only way to wait
-- `extended_manage_instance` - Studio instances and places: list, places, make_place, launch, stop
+- `extended_manage_instance` - Studio instances and places: list, places, make_place, launch, launch_uri, stop
 
 ### Registered as the `Roblox_Studio` MCP client.
 
