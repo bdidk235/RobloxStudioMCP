@@ -1742,6 +1742,12 @@ Both hold as stated.
 
 **Deliberately not re-verified here:** B1 (mesh-name attacker control), B2 (macOS log parse), B3 (planted-log-to-kill end to end), B4 (`python/mac_live/`, uncommitted at audit time). Each names its own settling experiment in the report.
 
+**Honest limit (moved from README 2026-12-19).** A human has not reviewed the
+audit or these responses. Everything above was done by AI coding agents with
+the gates as the only referee, so the claims are verifiable and the verification
+is reproducible, but "a person read the report" is not a claim this repository
+makes.
+
 **Credit the audit gives that checks out:** `resolve_studio_id` refuses to guess
 with candidates (`roblox.py:320-339`); unknown arguments refused before dispatch;
 extended names take dispatch priority so upstream cannot shadow them
