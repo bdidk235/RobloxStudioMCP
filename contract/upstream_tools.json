@@ -1,12 +1,12 @@
 {
   "_comment": "The upstream (relayed) tool surface, captured from a live tools/list through the StudioMCP proxy. Trust label: proxied_upstream - owned by Roblox Studio, not this repo, so it is graded, not asserted byte-for-byte. Refresh after a Studio update with `python contract/build_upstream.py --live` (writes this file and contract/upstream_live_dump.json together), and check any time with `python -m roblox_studio_mcp.doctor` - step 4 grades this file against the live list. Generated file; do not hand-edit.",
   "trust": "proxied_upstream",
-  "captured": "2026-12-17",
+  "captured": "2026-12-19",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
   "overrides": "absent",
   "profile": "default",
   "tool_count": 50,
-  "description_chars_total": 46090,
+  "description_chars_total": 47345,
   "tools": [
     {
       "name": "auto_setup_avatar",
@@ -169,7 +169,7 @@
     },
     {
       "name": "execute_luau",
-      "description_chars": 1340,
+      "description_chars": 1458,
       "required": [
         "code",
         "datamodel_type",
@@ -611,9 +611,10 @@
     },
     {
       "name": "insert_asset",
-      "description_chars": 516,
+      "description_chars": 634,
       "required": [
         "assetId",
+        "datamodel_type",
         "studio_id"
       ],
       "properties": {
@@ -637,6 +638,12 @@
             "Animation"
           ]
         },
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit"
+          ]
+        },
         "parentPath": {
           "type": "string"
         },
@@ -647,12 +654,21 @@
     },
     {
       "name": "inspect_instance",
-      "description_chars": 3553,
+      "description_chars": 3671,
       "required": [
+        "datamodel_type",
         "path",
         "studio_id"
       ],
       "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit",
+            "Client",
+            "Server"
+          ]
+        },
         "path": {
           "type": "string"
         },
@@ -732,7 +748,7 @@
     },
     {
       "name": "list_roblox_skills",
-      "description_chars": 3261,
+      "description_chars": 3384,
       "required": [
         "studio_id"
       ],
@@ -752,7 +768,7 @@
     },
     {
       "name": "multi_edit",
-      "description_chars": 1831,
+      "description_chars": 1949,
       "required": [
         "datamodel_type",
         "edits",
@@ -783,7 +799,7 @@
     },
     {
       "name": "open_cloud_invoke",
-      "description_chars": 3693,
+      "description_chars": 3762,
       "required": [
         "endpoint",
         "method",
@@ -959,12 +975,21 @@
     },
     {
       "name": "script_grep",
-      "description_chars": 140,
+      "description_chars": 258,
       "required": [
+        "datamodel_type",
         "query",
         "studio_id"
       ],
       "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit",
+            "Client",
+            "Server"
+          ]
+        },
         "query": {
           "type": "string"
         },
@@ -976,12 +1001,21 @@
     },
     {
       "name": "script_read",
-      "description_chars": 970,
+      "description_chars": 1088,
       "required": [
+        "datamodel_type",
         "studio_id",
         "target_file"
       ],
       "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit",
+            "Client",
+            "Server"
+          ]
+        },
         "end_line_one_indexed_inclusive": {
           "type": "integer"
         },
@@ -1002,12 +1036,21 @@
     },
     {
       "name": "script_search",
-      "description_chars": 345,
+      "description_chars": 463,
       "required": [
+        "datamodel_type",
         "keywords",
         "studio_id"
       ],
       "properties": {
+        "datamodel_type": {
+          "type": "string",
+          "enum": [
+            "Edit",
+            "Client",
+            "Server"
+          ]
+        },
         "keywords": {
           "type": "string"
         },
@@ -1106,7 +1149,7 @@
     },
     {
       "name": "search_game_tree",
-      "description_chars": 2086,
+      "description_chars": 2208,
       "required": [
         "datamodel_type",
         "studio_id"
@@ -1164,7 +1207,7 @@
     },
     {
       "name": "start_stop_play",
-      "description_chars": 37,
+      "description_chars": 152,
       "required": [
         "is_start",
         "studio_id"

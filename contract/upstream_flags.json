@@ -1,12 +1,12 @@
 {
   "_comment": "The upstream build-flag surface: what Studio records as this build's flag defaults, for flags whose name mentions assistant or mcp. Trust label: upstream_defaults - Roblox Studio's, not this repo's, and not relayed through the proxy. Source is StudioAppSettings.json, never the local override file ClientAppSettings.json. Values are typed from the flag-name prefix; the settings file stores them all as strings. Two limits: a flag here does not name the tool it gates (only observable by flipping it and diffing tools/list), and the settings file is what Studio records rather than every flag the client reads, so absence is not proof a flag does not exist. Generated file; do not hand-edit. Refresh with `python contract/build_upstream_flags.py --live`.",
   "trust": "upstream_defaults",
-  "captured": "2026-12-17",
+  "captured": "2026-12-19",
   "source": "StudioAppSettings.json (build flag defaults, rewritten by Studio on each start); ClientAppSettings.json is the local override file and is not read",
-  "source_modified": "2026-12-16T23:45:07+00:00",
-  "source_total": 29803,
+  "source_modified": "2026-12-18T23:16:34+00:00",
+  "source_total": 29915,
   "scope": "flags whose name mentions assistant or mcp (case-insensitive)",
-  "flag_count": 446,
+  "flag_count": 454,
   "flags": {
     "DFFlagSafetyServiceScreenshotAMCPublish": {
       "type": "bool",
@@ -19,6 +19,10 @@
     "DFFlagStudioUseRobloxTelemetryForAssistantExperimentEvents": {
       "type": "bool",
       "default": true
+    },
+    "DFIntMCPCaptureRetentionSeconds": {
+      "type": "int",
+      "default": 900
     },
     "EnableAssistantScreenCapture2": {
       "type": "bool",
@@ -404,6 +408,10 @@
       "type": "bool",
       "default": true
     },
+    "FFlagAssistantCreateSkillTextArea": {
+      "type": "bool",
+      "default": true
+    },
     "FFlagAssistantCreditMetering3": {
       "type": "bool",
       "default": true
@@ -461,6 +469,10 @@
       "default": true
     },
     "FFlagAssistantEditDataModelDuringPlay": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantEditDataModelDuringPlay2": {
       "type": "bool",
       "default": true
     },
@@ -1012,7 +1024,7 @@
       "type": "bool",
       "default": true
     },
-    "FFlagAssistantScreenCaptureTargetDataModel_Staged": {
+    "FFlagAssistantScreenCaptureTargetDataModel": {
       "type": "bool",
       "default": true
     },
@@ -1097,6 +1109,10 @@
       "default": true
     },
     "FFlagAssistantSlashToolNameAndError": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagAssistantSmallerSettingsButtons": {
       "type": "bool",
       "default": true
     },
@@ -1560,6 +1576,14 @@
       "type": "bool",
       "default": true
     },
+    "FFlagStudioAssistantPermissionsFirstCategorySpacing": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsForFeatures": {
+      "type": "bool",
+      "default": true
+    },
     "FFlagStudioAssistantPermissionsGameIdSub": {
       "type": "bool",
       "default": true
@@ -1573,6 +1597,10 @@
       "default": true
     },
     "FFlagStudioAssistantPermissionsLiveScopes": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsLoadingSpinner": {
       "type": "bool",
       "default": true
     },
@@ -1597,6 +1625,10 @@
       "default": true
     },
     "FFlagStudioAssistantPermissionsUseVector": {
+      "type": "bool",
+      "default": true
+    },
+    "FFlagStudioAssistantPermissionsXSmallControls": {
       "type": "bool",
       "default": true
     },
@@ -1738,7 +1770,7 @@
     },
     "FStringAssistantSkillsAllowlist": {
       "type": "str",
-      "default": "docs-search: true, scene-analysis: true, device-simulator: true, perf-profiling: true, create-skill: true, unit-test: true, convert-to-streaming:false, process-receipt-misuse: false, instrument-analytics: true, configs-experimentation: true, luau-heap-profiling: false, network-simulator: true, input-action-system: false, open-cloud-usage: true, permissions: true, import-asset: true, ugc-validation: true, server-authority: true"
+      "default": "docs-search: true, scene-analysis: true, device-simulator: true, perf-profiling: true, create-skill: true, unit-test: true, convert-to-streaming:false, process-receipt-misuse: false, instrument-analytics: true, configs-experimentation: true, luau-heap-profiling: false, network-simulator: true, input-action-system: false, open-cloud-usage: true, permissions: true, import-asset: true, ugc-validation: true, server-authority: true, plugins: true"
     },
     "FStringAssistantTextureGenImageGenModelOverride": {
       "type": "str",
@@ -1782,7 +1814,7 @@
     },
     "FStringStudioAssistantPermissionsScopeVisibilityOverrides": {
       "type": "str",
-      "default": "user.advanced:read=Account,user.social:read=Account,user.inventory-item:read=Account,creator-store-save:read=Account,creator-store-save:write=Account,ad.billing:read=Account,universe:create=Account,group:read=Account,group:write=Account,group-forum:read=Account,asset:read=Account,asset:write=Account,asset-permissions:write=Account,creator-store-product:read=Account,creator-store-product:write=Account,ad.campaign:read=Account,ad.campaign:write=Account,badge:read=Account,data-sharing:read=Account,extended-services:read=Account,feedback:read=Account,game-pass:read=Account,universe:read=Account,universe.activity-history:read=Account,universe.analytics:read=Account,universe.analytics:write=Account,universe.localization:read=Account,universe.localization:write=Account,universe.notification-string:read=Account,universe.place:read=Account,universe.team-create:read=Account"
+      "default": "user.advanced:read=Account,user.social:read=Account,user.inventory-item:read=Account,creator-store-save:read=Account,creator-store-save:write=Account,ad.billing:read=Account,universe:create=Account,group:read=Account,group:write=Account,group-forum:read=Account,asset-permissions:write=Account,creator-store-product:read=Account,creator-store-product:write=Account,ad.campaign:read=Account,ad.campaign:write=Account,badge:read=Account,data-sharing:read=Account,extended-services:read=Account,feedback:read=Account,game-pass:read=Account,universe:read=Account,universe.activity-history:read=Account,universe.analytics:read=Account,universe.analytics:write=Account,universe.localization:read=Account,universe.localization:write=Account,universe.notification-string:read=Account,universe.place:read=Account,universe.team-create:read=Account"
     },
     "FStringStudioMCPServerInstructionsText": {
       "type": "str",

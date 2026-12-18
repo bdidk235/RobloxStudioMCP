@@ -235,6 +235,22 @@ async def _run_refresh(args: argparse.Namespace) -> int:
             cap = (r.get("capture") or {})
             print(f"- {r.get('profile')}: ok={r.get('ok')} tools={cap.get('tool_count')} overrides={cap.get('overrides')} snapshot={cap.get('snapshot_path')}")
 
+        # Flag defaults are rewritten by each Studio start (StudioAppSettings.json);
+        # refresh them from the same updated build so the two snapshots stay paired.
+        flags_rc = 0
+        if ok:
+            env = os.environ.copy()
+            env["PYTHONPATH"] = str(SRC) + (
+                os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+            )
+            print("\n== upstream flags ==")
+            flags_rc = _run(
+                [sys.executable, "contract/build_upstream_flags.py", "--live"],
+                cwd=ROOT,
+                env=env,
+            )
+            ok = ok and flags_rc == 0
+
         test_rc = _run_tests() if args.run_tests else 0
 
         default_rc = overrides_rc = 0
