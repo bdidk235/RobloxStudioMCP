@@ -458,7 +458,12 @@ _CMDLINE_RE = platform.BANNER_RE
 #: the name-based join went looking for a document called ``Application`` and
 #: simply never matched. Found by running the parser against a macOS-shaped
 #: banner; Windows cannot produce this input.
-_PLACE_PATH_FLAGS = ("--localPlaceFile", "-localProjectFile")
+_PLACE_PATH_FLAGS = ("--localPlaceFile", "-localPlaceFile", "-localProjectFile")
+
+#: The headless flag (2026-12-17 Early Access build). It is the only marker in
+#: a no-place launch: ``RobloxStudioBeta.exe --headless`` carries no task and
+#: no place, and the Studio lists with ``headless: true``.
+_HEADLESS_RE = re.compile(r"(?:^|\s)--headless(?:\s|$)")
 
 #: A following ``-flag`` token, used to find where a path argument ends. ``/`` and
 #: ``\\`` are deliberately absent from the class: a Windows path may well start
@@ -619,9 +624,9 @@ def parse_identity(text: str) -> Dict[str, Any]:
 
     Returns ``pid``, ``place_path``, ``place_id``, ``universe_id``, ``task``,
     ``parent_pid``, ``transport_token``, ``session_guid``, ``machine_guid``,
-    ``log_format`` and ``unrecognised_lines``. Absent fields are ``None`` rather
-    than omitted, so a caller can tell "the log does not say" from "not parsed
-    yet".
+    ``headless``, ``log_format`` and ``unrecognised_lines``. Absent fields are
+    ``None`` rather than omitted, so a caller can tell "the log does not say"
+    from "not parsed yet" (headless is False unless the flag is present).
 
     The last two answer "is this log in a format I understand?", and they are
     populated **only when ``pid`` is ``None``**.
@@ -652,6 +657,7 @@ def parse_identity(text: str) -> Dict[str, Any]:
         "transport_token": None,
         "session_guid": None,
         "machine_guid": None,
+        "headless": False,
         # The format verdict. Filled in below only when there is no PID, and
         # left None otherwise. See the docstring.
         "log_format": None,
@@ -694,6 +700,7 @@ def parse_identity(text: str) -> Dict[str, Any]:
         return found
 
     args = banner.group(1) or ""
+    found["headless"] = bool(_HEADLESS_RE.search(args))
 
     for flag in _PLACE_PATH_FLAGS:
         place = _path_after(args, flag)

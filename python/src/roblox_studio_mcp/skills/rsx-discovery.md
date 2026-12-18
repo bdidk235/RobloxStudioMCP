@@ -190,6 +190,18 @@ which is why `resolve_universe_id` retries three times by default, and why
 `extended_manage_instance action=launch` is the layer that should retry rather
 than the transport.
 
+**Headless Studio (Early Access, 2026-12-17)** launches without a window through
+`RobloxStudioBeta.exe` with exactly `-localPlaceFile <path> --headless`,
+`-placeId <id> --headless`, or `--headless` alone (build `0.752.400.7521754+`
+from the `ZHeadlessDaemon` channel; signed-in user required; Windows/Mac only).
+A no-place launch appears with `headless: true`, `mode: Unavailable` and
+`state: Place is not open`; call `list_place` then `open_place` — the latter
+returns a **new `studio_id`** to use afterward. Headless has no undo
+(`ChangeHistoryService` disabled), no `StudioTestService` or
+`HttpService:GetSecret`, a fixed 1920x1080 screen, 30s recording cap, and does
+not save attribute-only changes. Finish with `save_place` then `close_place`;
+the process exits by itself — do not stop or kill it.
+
 **Two traps, both of which gave wrong answers before being caught:**
 
 - The sequence **continues past the terminal state** to `PlaceIdle`. Taking the

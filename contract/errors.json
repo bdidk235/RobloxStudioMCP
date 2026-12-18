@@ -97,6 +97,7 @@
         "accepted": [
           "action",
           "dry_run",
+          "headless",
           "place_id",
           "place_path",
           "studio_id",
@@ -294,6 +295,59 @@
       },
       "code": "INVALID_ARGUMENT",
       "message": "universe_id must be at least 0, got -1."
+    },
+    {
+      "name": "manage: headless on non-launch action",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "list",
+        "headless": true
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "headless applies only to action='launch'; for action='list' it would be ignored."
+    },
+    {
+      "name": "manage: headless wrong type",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch",
+        "headless": "yes"
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "headless must be a boolean, got \"yes\"."
+    },
+    {
+      "name": "manage: place_id without headless",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch",
+        "place_id": 95206881
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "place_id applies to action='launch' only with headless=true; use action='launch_uri' for a desktop place-id launch."
+    },
+    {
+      "name": "manage: headless with both place_path and place_id",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch",
+        "headless": true,
+        "place_path": "x.rbxl",
+        "place_id": 95206881
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "pass at most one of place_path or place_id for a headless launch; neither starts a no-place headless Studio."
+    },
+    {
+      "name": "manage: universe_id on launch",
+      "tool": "extended_manage_instance",
+      "args": {
+        "action": "launch",
+        "headless": true,
+        "universe_id": 0
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "universe_id applies only to action='launch_uri'; headless place launches take place_id only."
     }
   ],
   "deliberately_not_argument_faults": [

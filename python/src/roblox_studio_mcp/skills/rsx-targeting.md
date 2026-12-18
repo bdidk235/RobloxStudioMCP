@@ -170,6 +170,13 @@ guess, and this tool has a documented history of reporting a confidently wrong
 Studio. Pair a process's `place_file` with a mesh name yourself, and treat the
 pair as unproven when two Studios share one place name.
 
+**Headless rows** carry `headless: true` and (in `extended_list_studios`)
+`mode`, `state`, `file`, `universe_id`. A no-place headless Studio reports
+`mode: Unavailable` / `state: Place is not open`; calling `open_place` or
+`close_place` on a headless Studio can return a new `studio_id` — re-read
+`extended_list_studios`. Processes with `--headless` parse as `role: "edit"`
+and are not resolved through the play-test `-parentPid` path.
+
 **A Studio that never opened its place says why in its log.** `State:
 OpenPlaceFailure` carries an `ErrorMessage`, and a URI launch that never gets a
 name usually failed with "Error fetching latest place version" - a fetch of the

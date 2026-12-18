@@ -23,7 +23,19 @@ file, and `action=launch_uri place_id=<id> [universe_id=<id>]` opens a Roblox
 place through the registered protocol handler. `make_place` downloads/caches a
 place by id (default `95206881` baseplate) and returns a unique temp copy.
 
-- A place is required. A Studio joins the mesh only with one open.
+- A desktop place is required. A Studio joins the mesh only with one open.
+- `action=launch headless=true` starts a headless Studio (Early Access build
+  `ZHeadlessDaemon` `0.752.400.7521754+`, signed-in Studio user) with
+  `place_path`, `place_id`, or neither (no-place). The exact arguments are
+  `-localPlaceFile <path> --headless`, `-placeId <id> --headless`, or
+  `--headless`. A no-place headless entry shows `headless: true`,
+  `mode: Unavailable`, `state: Place is not open`; call relayed `list_place`
+  then `open_place` (which returns a new `studio_id`). One place per process;
+  run one process per parallel place.
+- Headless limits: no undo, no `StudioTestService`, no
+  `HttpService:GetSecret`; screen is always 1920x1080; recordings stop at 30s;
+  attribute-only changes are not saved; Teams Create reopen can briefly load
+  the previous version.
 - `make_place` reuses its per-user cache; `places` lists cached places.
 - `launch_uri` returns the URI and `opened: true`; Studio attaches
   asynchronously — call `action=list` or `extended_list_studios` for its
@@ -38,6 +50,8 @@ place by id (default `95206881` baseplate) and returns a unique temp copy.
 `extended_list_studios`. Returns `mesh[]`, one row per attached Studio, plus
 `processes` as a separate deliberately-unjoined list — pair them yourself, and
 expect the same mesh name (`Place1`) from two Studios holding one place.
+Headless rows carry `headless`, `mode`, `state` and `file` (and `place_id`
+from `placeId`); use `headless: true` + `file`/`place_id` to identify them.
 
 `extended_studio_identity` reads `GetDebugId` from the running DataModel. It
 identifies the **DataModel root, not the process**, and it changes between Edit
@@ -77,10 +91,14 @@ logpoints only: a halting breakpoint blocks the very call that sets it.
 
 ### 6. Stop
 
-`extended_manage_instance action=stop studio_id=<id> dry_run=true` first. It
-**terminates the process**, irreversibly, and it does not end a play session.
-Non-dry-run requires `confirm=true`. Termination tries a graceful exit first and
-escalates only if the process is still alive.
+For **headless** Studio, finish with `save_place` then `close_place`; the
+process exits by itself. **Do not stop or kill a headless process** — unsaved
+edits are lost and there is no undo.
+
+For a desktop Studio, `extended_manage_instance action=stop studio_id=<id>
+dry_run=true` first. It **terminates the process**, irreversibly, and it does
+not end a play session. Non-dry-run requires `confirm=true`. Termination tries a
+graceful exit first and escalates only if the process is still alive.
 
 **It does not end a play session** — that is `start_stop_play is_start=false`.
 

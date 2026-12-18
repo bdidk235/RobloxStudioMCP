@@ -769,12 +769,12 @@ _EXTENDED_TOOLS.extend(
         Tool(
             name="extended_manage_instance",
             description=(
-                "Studios/places: list, launch (place_path), launch_uri "
-                "(place_id by URI), stop (IRREVERSIBLE; dry-run it first), places "
-                "(cached places), make_place (download/cache place; default "
-                "95206881; temp copy). A launch that starts unaddressed returns "
-                "started_but_unidentified: do not relaunch, read Studio log. "
-                "list's processes/mesh are unjoined: pair them."
+                "Studios/places: list, launch (place_path; headless=true also "
+                "accepts place_id or none), launch_uri (place_id by URI), stop "
+                "(IRREVERSIBLE; dry-run it first), places (cached), make_place "
+                "(default 95206881). Unaddressed launch: started_but_unidentified, "
+                "no relaunch. Headless: save_place, close_place (not stop). list "
+                "processes/mesh unjoined."
             ),
             input_schema={
                 "type": "object",
@@ -810,13 +810,27 @@ _EXTENDED_TOOLS.extend(
                     },
                     "place_path": {
                         "type": "string",
-                        "description": "For launch: the place file to open.",
+                        "description": (
+                            "For launch: the local place file to open. With "
+                            "headless=true it may be omitted (then place_id or "
+                            "no place)."
+                        ),
                     },
                     "place_id": {
                         "type": "integer",
                         "description": (
-                            "For launch_uri or make_place: Roblox place id. "
-                            "make_place defaults to 95206881 (baseplate)."
+                            "For launch_uri, make_place, or launch with "
+                            "headless=true: Roblox place id. make_place defaults "
+                            "to 95206881 (baseplate)."
+                        ),
+                    },
+                    "headless": {
+                        "type": "boolean",
+                        "description": (
+                            "For action='launch' only: launch Studio headless "
+                            "(--headless; Early Access build). Accepts place_path, "
+                            "place_id, or neither; needs a signed-in Studio user. "
+                            "Finish with save_place then close_place (process exits)."
                         ),
                     },
                     "universe_id": {
@@ -1370,6 +1384,28 @@ async def _call_manage_instance(
             "or action='places'." % (action, action),
             tool="extended_manage_instance",
         )
+    if "headless" in arguments and action != "launch":
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "headless applies only to action='launch'; for action=%r it would be "
+            "ignored." % action,
+            tool="extended_manage_instance",
+        )
+    if action == "launch" and "headless" in arguments and not isinstance(
+        arguments.get("headless"), bool
+    ):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "headless must be a boolean, got %s." % describe(arguments.get("headless")),
+            tool="extended_manage_instance",
+        )
+    if action == "launch" and "universe_id" in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "universe_id applies only to action='launch_uri'; headless place "
+            "launches take place_id only.",
+            tool="extended_manage_instance",
+        )
     studio_id: Optional[str] = arguments.get("studio_id")
     # Needed by action=list, which reads the mesh so its rows carry the
     # studio_id that every other tool takes. Unpinned on purpose: this action is
@@ -1403,6 +1439,9 @@ async def _call_manage_instance(
                         or ""
                     ),
                     "name": row.get("name"),
+                    "headless": bool(row.get("headless")),
+                    "mode": row.get("mode"),
+                    "state": row.get("state"),
                 }
                 for row in await studio.list_studios()
             ]
@@ -1446,14 +1485,45 @@ async def _call_manage_instance(
             "next": "pass place_path to action=launch, or use action=launch_uri with the same place_id",
         }
     elif action == "launch":
+        headless = bool(arguments.get("headless", False))
         place = arguments.get("place_path")
-        if not place:
-            raise ToolError(
-                "INVALID_ARGUMENT",
-                "place_path is required for action='launch'. Run action='places' "
-                "or action='make_place' to choose one.",
-            )
-        result = {"action": action, **await inst.launch_instance(place)}
+        requested_place = _optional_int(arguments, "place_id", minimum=1)
+        if not headless:
+            if requested_place is not None:
+                raise ToolError(
+                    "INVALID_ARGUMENT",
+                    "place_id applies to action='launch' only with headless=true; "
+                    "use action='launch_uri' for a desktop place-id launch.",
+                    tool="extended_manage_instance",
+                )
+            if not place:
+                raise ToolError(
+                    "INVALID_ARGUMENT",
+                    "place_path is required for action='launch'. Run action='places' "
+                    "or action='make_place' to choose one.",
+                )
+            result = {"action": action, **await inst.launch_instance(place)}
+        else:
+            if place and requested_place is not None:
+                raise ToolError(
+                    "INVALID_ARGUMENT",
+                    "pass at most one of place_path or place_id for a headless "
+                    "launch; neither starts a no-place headless Studio.",
+                    tool="extended_manage_instance",
+                )
+            if place is not None and (not isinstance(place, str) or not place):
+                raise ToolError(
+                    "INVALID_ARGUMENT",
+                    "place_path must be a non-empty string when given, got %s."
+                    % describe(place),
+                    tool="extended_manage_instance",
+                )
+            result = {
+                "action": action,
+                **await inst.launch_instance(
+                    place, place_id=requested_place, headless=True
+                ),
+            }
     elif action == "launch_uri":
         place_id = _optional_int(arguments, "place_id", minimum=1)
         if place_id is None:

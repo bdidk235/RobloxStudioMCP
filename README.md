@@ -341,7 +341,22 @@ with the one to reach for first.
 
 | Tool | Use it for |
 | --- | --- |
-| `extended_manage_instance` | `list`, `places` (cached places), `make_place` (downloads/caches a place; default 95206881), `launch` (local `place_path`), `launch_uri` (`place_id` via protocol handler), `stop`. `stop` terminates a process and is irreversible. |
+| `extended_manage_instance` | `list`, `places` (cached places), `make_place` (downloads/caches a place; default 95206881), `launch` (local `place_path`; `headless=true` takes `place_path`, `place_id`, or neither), `launch_uri` (`place_id` via protocol handler), `stop`. `stop` terminates a process and is irreversible. |
+
+**Headless Studio (Early Access, 2026-12-17).** Requires Studio from the
+`ZHeadlessDaemon` channel, build `0.752.400.7521754` or later, and a signed-in
+Studio user. `launch` with `headless=true` runs
+`-localPlaceFile <path> --headless`, `-placeId <id> --headless`, or
+`--headless` alone (exactly those arguments). A no-place launch appears in
+`list_roblox_studios`/`extended_list_studios` with `headless: true`, `mode:
+Unavailable` and `state: Place is not open`; open a place with the relayed
+`list_place`/`open_place` tools, noting `open_place` returns a new
+`studio_id`. One place per process; each process can run in parallel. No undo
+(`ChangeHistoryService` disabled), no `StudioTestService` or
+`HttpService:GetSecret`, screen fixed at 1920x1080, recordings stop at 30s,
+and only changes to the `DataModel` (not attributes alone) are saved. Finish
+with `save_place` then `close_place`; headless Studio exits by itself and
+should not be stopped or killed.
 
 **Full detail for every tool** — inputs, outputs, and exact failure modes:
 `docs/index.html` has a catalog, `contract/tools.json` is the generated contract,

@@ -227,6 +227,15 @@ class ListedInstance(TypedDict):
     identity_error: Optional[str]
     registered: bool
     id_changed: bool
+    #: Added 2026-12-18 for the headless Studio EAP. Mesh rows carry these
+    #: fields; passing them through lets a caller identify a headless row
+    #: (headless: true) and tell an unavailable (no-place) entry from Edit/Play.
+    headless: bool
+    mode: Any
+    state: Any
+    file: Any
+    #: universe id from the proxy row, when present.
+    universe_id: Any
 
 
 class ListResult(TypedDict):
@@ -607,6 +616,11 @@ async def list_instances(
                 # than a shape that depends on whether a refresh happened.
                 "registered": bool(refresh and studio_id),
                 "id_changed": False,
+                "headless": bool(studio.get("headless")),
+                "mode": studio.get("mode"),
+                "state": studio.get("state"),
+                "file": studio.get("file"),
+                "universe_id": studio.get("universeId", studio.get("universe_id")),
             }
             if refresh and studio_id:
                 recorded = record(studio_id=studio_id, identity=identity, path=path)

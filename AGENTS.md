@@ -154,7 +154,12 @@ backstop and the `TypedDict` on `WatchResult` is the actual fix.
 ## Launching a Studio
 
 `extended_manage_instance` has two launch actions. `action=launch` takes
-`place_path`, a file that exists on disk. `action=launch_uri` takes `place_id`
+`place_path`; with `headless=true` (Early Access build `ZHeadlessDaemon`
+0.752.400.7521754+) it takes `place_path`, `place_id`, or neither and passes
+exactly `-localPlaceFile <path> --headless`, `-placeId <id> --headless`, or
+`--headless`. Headless has no undo, no `StudioTestService` or
+`ChangeHistoryService`; finish with `save_place` then `close_place` (the
+process exits) - do not stop or kill it. `action=launch_uri` takes `place_id`
 and optional `universe_id`, opened through the protocol handler;
 `make_place` downloads/caches a place (default 95206881 baseplate) and returns
 a unique temp copy, which `launch` opens. The URI route is dispatched with

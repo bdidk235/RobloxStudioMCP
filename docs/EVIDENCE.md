@@ -3773,3 +3773,37 @@ the tool action itself has not yet been live-time-tested against Studio.
 
 **Settles against:** a cache miss downloading on every `make_place` call, a
 cookie value appearing in output/errors, or `launch_uri` omitting either key.
+
+### Headless Studio Early Access (2026-12-18)
+
+**Source.** Roblox Developer Forum thread 5038555, *[Early Access Program]
+Headless Roblox Studio MCP* (posted 2026-12-18T22:34Z; ZHeadlessDaemon channel,
+build 0.752.400.7521754+, Windows/Mac only). Announcement claims, not yet
+independently measured: `--headless` launches without a window and with exact
+arguments `-localPlaceFile <path> --headless`, `-placeId <id> --headless`, or
+`--headless` alone; one place per process; list entries carry `headless: true`
+and `mode: Unavailable` / `state: Place is not open` until a place opens; a
+no-place launch picks a place through relayed `list_place` + `open_place`
+(which returns a new `studio_id`); `close_place` exits the headless process;
+`ChangeHistoryService`, `StudioTestService`, `HttpService:GetSecret`, device
+emulator, and undo are unavailable; screen is 1920x1080; recordings stop at
+30s; attribute-only changes do not save; Team Create reopen can show the
+previous version for a few seconds.
+
+**Implemented here in response.** \`extended_manage_instance action=launch\`
+accepts \`headless: true\` with \`place_path\`, \`place_id\`, or neither, and
+builds the exact announcement arguments (no \`--task EditFile\` in headless mode).
+\`logid.parse_identity\` and \`place_from_command_line\` recognise single-dash
+\`-localPlaceFile\` and \`--headless\`; headless processes report role \`edit\`.
+Headless launch identification accepts a new mesh row with \`headless: true\`
+and no place/file/name matching a placeless headless log, or a headless
+\`placeId\` row matching the log's \`-placeId\`. \`extended_list_studios\` rows
+pass through \`headless\`, \`mode\`, \`state\`, \`file\` and \`universe_id\`.
+
+**Not live-validated here.** Local Studio at the time was build 0.751.0.7511598
+(latest log name; binary has no \`--headless\` marker) while the announcement
+requires 0.752.400.7521754+ on the ZHeadlessDaemon channel. Unit tests cover
+argument construction, log parsing, row matching, launch response and tool
+validation only. **Settles against:** one live headless launch on an updated
+build (place_path, place_id and no-place variants), and a check that mesh
+\`headless\`/row fields match the announcement.

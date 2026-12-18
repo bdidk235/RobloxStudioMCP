@@ -201,6 +201,11 @@ def role_from_command_line(cmd: str) -> str:
             inner = re.search(r"\+task:(\w+)", text)
             task = inner.group(1) if inner else None
     if not task:
+        # Headless launches carry --headless and no -task (2026-12-17 Early
+        # Access build). They edit a place once one is open, and are in the
+        # Edit state when no place is open, so they map to ROLE_EDIT.
+        if HEADLESS_FLAG in (cmd or "").split():
+            return ROLE_EDIT
         return ROLE_UNKNOWN
     task = task.lower()
     if task.startswith("startserver"):
@@ -228,12 +233,63 @@ def place_from_command_line(cmd: str) -> Optional[str]:
     basename came out as a fragment and never matched a mesh name.
     """
     text = cmd or ""
-    for flag in ("--localPlaceFile", "-localProjectFile"):
+    for flag in _PLACE_PATH_FLAGS:
         raw = logid._path_after(text, flag)  # noqa: SLF001 - same module family
         if raw:
             path = raw.replace("/", os.sep)
             return platform.basename(path) or path
     return None
+
+
+#: The headless launch flag from the 2026-12-17 Early Access build
+#: (ZHeadlessDaemon 0.752.400.7521754+). Headless launches must pass the place
+#: arguments in this exact shape: ``-localPlaceFile <path> --headless``,
+#: ``-placeId <id> --headless``, or ``--headless`` alone.
+HEADLESS_FLAG = "--headless"
+
+#: Local place-file flags seen in Studio logs; headless uses single-dash
+#: ``-localPlaceFile``, desktop Edit uses ``--localPlaceFile`` and playtests
+#: use ``-localProjectFile``.
+_PLACE_PATH_FLAGS = ("--localPlaceFile", "-localPlaceFile", "-localProjectFile")
+
+
+def build_launch_args(
+    place_path: Optional[str] = None,
+    *,
+    place_id: Optional[int] = None,
+    headless: bool = False,
+) -> List[str]:
+    """Studio arguments for a desktop or headless launch.
+
+    Desktop keeps the measured ``--task EditFile --localPlaceFile <path>``
+    route. Headless uses the announcement's exact arguments, with at most one
+    of ``place_path`` or ``place_id``; neither means a no-place headless
+    Studio that ``list_place``/``open_place`` can drive later.
+    """
+    if not headless:
+        if place_id is not None:
+            raise ValueError("place_id is supported only for headless launches")
+        if not place_path:
+            raise ValueError("place_path is required for a desktop launch")
+        resolved = os.path.abspath(place_path)
+        if not os.path.isfile(resolved):
+            raise FileNotFoundError(f"place not found: {resolved}")
+        return ["--task", "EditFile", "--localPlaceFile", resolved]
+
+    if place_path and place_id is not None:
+        raise ValueError("pass at most one of place_path or place_id")
+    args: List[str] = []
+    if place_path:
+        resolved = os.path.abspath(place_path)
+        if not os.path.isfile(resolved):
+            raise FileNotFoundError(f"place not found: {resolved}")
+        args.extend(["-localPlaceFile", resolved])
+    elif place_id is not None:
+        if isinstance(place_id, bool) or not isinstance(place_id, int) or place_id <= 0:
+            raise ValueError("place_id must be a positive integer")
+        args.extend(["-placeId", str(place_id)])
+    args.append(HEADLESS_FLAG)
+    return args
 
 
 #: How long a launch waits for the new Studio to attach to the mesh. A constant
@@ -620,25 +676,29 @@ def cleanup_throwaway_place(path: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 async def launch_instance(
-    place_path: str,
+    place_path: Optional[str] = None,
     *,
+    place_id: Optional[int] = None,
+    headless: bool = False,
     studio_client: Optional[RobloxStudio] = None,
     allow_console_write: bool = False,
 ) -> Dict[str, Any]:
-    """Start a Studio on ``place_path`` and wait for it to join the mesh.
+    """Start a Studio (desktop or headless) and wait for it to join the mesh.
 
-    **One required argument.** The caller chooses what gets opened: no default
-    place, no sentinel, and no second route by id. An agent that launches a
-    Studio should know what it opened rather than discover a baseplate later.
+    Desktop requires ``place_path``. Headless accepts ``place_path`` (local
+    file), ``place_id`` (Team Create / cloud place), or neither (a no-place
+    headless Studio; call ``list_place``/``open_place`` next, and note that
+    ``open_place`` returns a new ``studio_id``). The caller chooses what gets
+    opened: no default place and no sentinel.
 
     The wait budget is :data:`LAUNCH_WAIT`, not a parameter. How long Studio
     takes to open a place is a property of Studio, not of what the caller wants,
     and exposing it as an argument only invited callers to pick a value that
     either gave up early or blew the client timeout.
 
-    A place is mandatory in practice: without one the process starts, attaches
-    to nothing, and reports ``name: null``, so waiting would burn the whole
-    budget with nothing to show.
+    Headless mode requires the Early Access build (ZHeadlessDaemon 0.752.400.7521754+).
+    It needs a signed-in Roblox Studio user and no GUI; one process works on one
+    place. Use ``save_place`` then ``close_place`` to finish, not ``stop``.
 
     **No ``-universeId`` here.** Adding it looked like making the two routes
     consistent and was measured: with ``-universeId 0`` appended, the process
@@ -658,9 +718,11 @@ async def launch_instance(
     never as a failed launch, because the process really did start and a
     "retry" would orphan it.
     """
-    resolved = os.path.abspath(place_path)
-    if not os.path.isfile(resolved):
-        raise FileNotFoundError(f"place not found: {resolved}")
+    launch_args = build_launch_args(
+        place_path, place_id=place_id, headless=headless
+    )
+    resolved = os.path.abspath(place_path) if place_path else None
+    expected_place = os.path.basename(resolved) if resolved else None
     exe = find_studio_exe()
     workdir = os.path.dirname(exe)
     # Off the event loop: a process-list answer costs ~2s of PowerShell even
@@ -685,7 +747,7 @@ async def launch_instance(
         before_ids = await _mesh_ids(client)
 
         proc = subprocess.Popen(
-            [exe, "--task", "EditFile", "--localPlaceFile", resolved],
+            [exe, *launch_args],
             cwd=workdir,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -731,24 +793,44 @@ async def launch_instance(
                 identified = await _identify_launched(
                     client,
                     target_pid,
-                    os.path.basename(resolved),
+                    expected_place,
                     before_ids=before_ids,
                     live_pids=sorted(before | new_pids),
                     before_pids=set(before),
                     allow_console_write=allow_console_write,
                 )
                 if identified.get("studio_id"):
+                    if headless and not expected_place and place_id is None:
+                        note = (
+                            "Headless Studio started with no place open. Call "
+                            "list_place, then open_place with this studio_id; "
+                            "open_place returns a NEW studio_id to use afterward. "
+                            "Finish with save_place then close_place (the process "
+                            "exits)."
+                        )
+                    elif headless:
+                        note = (
+                            "Headless Studio: save_place then close_place to "
+                            "finish (the process exits); do not stop or kill it. "
+                            "studio_id is re-minted on restart."
+                        )
+                    else:
+                        note = (
+                            "studio_id is re-minted on every restart, so treat it "
+                            "as an address for this session only."
+                        )
                     answer = {
                         "launched": True,
                         "pid": target_pid,
                         "studio_id": identified["studio_id"],
-                        "opened": os.path.basename(resolved),
+                        "opened": expected_place,
                         "mesh_name": identified.get("mesh_name"),
-                        "note": (
-                            "studio_id is re-minted on every restart, so treat it "
-                            "as an address for this session only."
-                        ),
+                        "note": note,
                     }
+                    if headless:
+                        answer["headless"] = True
+                    if place_id is not None and headless:
+                        answer["place_id"] = place_id
                     if identified.get("console_writes"):
                         answer["console_writes"] = identified["console_writes"]
                     if "verified" in identified:
@@ -790,15 +872,23 @@ async def launch_instance(
             # `time.sleep` froze every other in-flight tool call for the whole
             # 2s, every iteration, for up to LAUNCH_WAIT.
             await asyncio.sleep(2.0)
-        return {
-            "launched": False,
-            "pid": proc.pid,
-            "error": (
+        if expected_place or not headless:
+            missing = (
                 f"Studio {proc.pid} started but did not attach to the mesh with a "
                 "place open within "
                 f"{LAUNCH_WAIT:.0f}s. Check that MCP is enabled in Studio's "
                 "Assistant settings."
-            ),
+            )
+        else:
+            missing = (
+                f"Headless Studio {proc.pid} started but did not attach to the "
+                f"mesh within {LAUNCH_WAIT:.0f}s. Check the Early Access build, "
+                "that the user is signed in, and that MCP is enabled."
+            )
+        return {
+            "launched": False,
+            "pid": proc.pid,
+            "error": missing,
             # Carried when a process appeared but could never be identified, so
             # "the process is running and unattached" is distinguishable from
             # "nothing started". The first is recoverable by hand; the second is
@@ -809,8 +899,13 @@ async def launch_instance(
                     "identified_by": unattached,
                     "hint": (
                         "The process is running. Re-run list_roblox_studios and match "
-                        "on the place name, or read the PID's own log. Do NOT launch "
-                        "again - that orphans this one."
+                        "on "
+                        + (
+                            "the place name/placeId, or read the PID's own log."
+                            if not headless
+                            else "the headless row (headless: true), or read the PID's own log."
+                        )
+                        + " Do NOT launch again - that orphans this one."
                     ),
                 }
                 if unattached
@@ -845,10 +940,53 @@ async def _mesh_ids(client: RobloxStudio) -> Optional[Set[str]]:
     return found
 
 
+def _row_get(row: Any, key: str) -> Any:
+    if isinstance(row, dict):
+        return row.get(key)
+    return getattr(row, key, None)
+
+
+def _row_headless(row: Any) -> bool:
+    return bool(_row_get(row, "headless"))
+
+
+def _row_place_id(row: Any) -> Optional[int]:
+    for key in ("placeId", "place_id"):
+        raw = _row_get(row, key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _row_matches_identity(row: Any, identity: Optional[Dict[str, Any]]) -> bool:
+    """Whether a mesh row can belong to a process with this log identity.
+
+    A named row matches by place path or place id as before. A placeless
+    headless row (``headless: true``, no file/placeId) only matches a log whose
+    command line has ``--headless`` and no place of its own.
+    """
+    if not identity:
+        return False
+    if logid.name_matches_identity(_row_get(row, "name"), identity):
+        return True
+    row_place = _row_place_id(row)
+    if identity.get("place_id") is not None and row_place == identity.get("place_id"):
+        return True
+    if identity.get("headless") and _row_headless(row):
+        if identity.get("place_path") or identity.get("place_id") is not None:
+            return False
+        return row_place is None and not _row_get(row, "file")
+    return False
+
+
 async def _identify_launched(
     client: RobloxStudio,
     pid: int,
-    expected_place: str,
+    expected_place: Optional[str],
     *,
     before_ids: Optional[Set[str]] = None,
     live_pids: Optional[Iterable[int]] = None,
@@ -882,10 +1020,11 @@ async def _identify_launched(
     before the spawn, because an empty set would make every attached Studio look
     new. See :func:`_mesh_ids`.
 
-    ``verified`` means the place name identifies *this* process. A mesh row
-    carries no pid and a log carries no mesh id (measured), so the
-    name is the only tie available, and it is a tie only while no other live
-    process has the same place open.
+    ``verified`` means the place name identifies *this* process (or, for a
+    placeless headless launch, the new row is headless and has no place). A mesh
+    row carries no pid and a log carries no mesh id (measured), so the name is
+    the only tie available, and it is a tie only while no other live process
+    has the same place open.
     """
     studios = await client.list_studios()
     rows = studios if isinstance(studios, list) else getattr(studios, "studios", [])
@@ -906,11 +1045,13 @@ async def _identify_launched(
     # the count is a lower bound, and that is the safe direction.
     claimants = sorted(
         other for other, ident in identities.items()
-        if other != int(pid) and logid.name_matches_identity(expected_place, ident)
+        if other != int(pid)
+        and expected_place is not None
+        and logid.name_matches_identity(expected_place, ident)
     )
     unreadable = sorted(other for other in all_pids if other not in identities)
     pre_rows_named = 0
-    if before_ids is not None:
+    if before_ids is not None and expected_place is not None:
         pre_rows_named = sum(
             1 for row in rows
             if _sid(row) in before_ids and _name(row) == expected_place
@@ -949,6 +1090,11 @@ async def _identify_launched(
                     ", ".join(str(c) for c in fresh),
                 )
             )
+        if expected_place is None:
+            return (
+                "another Studio is live but no place name was expected for this "
+                "launch, so the new row is credited by elimination"
+            )
         return (
             "the place name %r is also claimed by %d other live Studio(s) "
             "(pid %s)" % (
@@ -975,8 +1121,8 @@ async def _identify_launched(
             row = arrived[0]
             newcomer, newcomer_name = _sid(row), _name(row)
             newcomer_identity = our_identity
-            if newcomer_identity is not None and not logid.name_matches_identity(
-                newcomer_name, newcomer_identity
+            if newcomer_identity is not None and not _row_matches_identity(
+                row, newcomer_identity
             ):
                 # This mesh row is new, but it is not ours: something else
                 # attached during the launch. Fall through to routes 2 and 3
@@ -984,13 +1130,25 @@ async def _identify_launched(
                 pass
             elif newcomer_identity is not None:
                 proven = _proven()
+                placeless_headless = (
+                    bool(newcomer_identity.get("headless"))
+                    and not newcomer_identity.get("place_path")
+                    and newcomer_identity.get("place_id") is None
+                    and _row_headless(row)
+                )
                 answer = {
                     "studio_id": newcomer,
                     "mesh_name": newcomer_name,
                     "how": (
                         "studio_id absent from the mesh before this launch and "
                         "present after, and the new process's own log command "
-                        "line confirms it opened this place"
+                        "line confirms it is this placeless headless Studio"
+                        if placeless_headless
+                        else (
+                            "studio_id absent from the mesh before this launch and "
+                            "present after, and the new process's own log command "
+                            "line confirms it opened this place"
+                        )
                     ),
                     "verified": proven,
                     "console_writes": 0,
@@ -1046,7 +1204,7 @@ async def _identify_launched(
             # one.
             if before_ids is not None and sid in before_ids:
                 continue
-            if sid and logid.name_matches_identity(_name(row), identity):
+            if sid and _row_matches_identity(row, identity):
                 matches.append((sid, _name(row)))
         if len(matches) == 1:
             sid, name = matches[0]

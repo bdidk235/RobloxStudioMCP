@@ -471,7 +471,8 @@ class RegistryShape(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     set(row),
                     {"studio_id", "reported_name", "debug_id", "place_id",
-                     "game_id", "identity_error", "registered", "id_changed"},
+                     "game_id", "identity_error", "registered", "id_changed",
+                     "headless", "mode", "state", "file", "universe_id"},
                 )
 
 
