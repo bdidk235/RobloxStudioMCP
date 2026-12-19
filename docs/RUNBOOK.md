@@ -40,10 +40,12 @@ place by id (default `95206881` baseplate) and returns a unique temp copy.
 - `launch_uri` returns the URI and `dispatched: true` with
   `attached: false`; Studio attaches asynchronously — call `action=list` or
   `extended_list_studios` for its `studio_id`.
-- **Ask before saving a place.** Local (`.rbxl`) has **no API** — there is no
-  plugin-side save either. Cloud (`AssetService:SavePlaceAsync`) writes to
-  Roblox, is rate-limited, and needs `AssetCreateUpdate`. Omitting the id saves
-  whatever place is open, which may be published.
+- **Ask before saving a place.** Relayed `save_place` saves without
+  publishing (local files and Team Create); verify at Studio's own path because
+  the reported `filePath` can be translated, and allow several seconds on large
+  places. Cloud (`AssetService:SavePlaceAsync`) is a separate path that writes
+  to Roblox, is rate-limited, needs `AssetCreateUpdate`, and omitting the id
+  saves whatever place is open, which may be published.
 
 ### 2. Attach
 
@@ -72,7 +74,7 @@ Every Studio-touching extended tool takes an optional `studio_id`.
 | tool | when |
 |---|---|
 | `extended_capture` | the pixels are the measurement. Lossless PNG, host-side encoded, byte-exact. A caller-supplied `save_path` is confined to the working directory and written through a temp file and one rename, so a failed write cannot truncate a good capture. |
-| relayed `screen_capture` | a quick look. Small inline JPEG; ignores any format argument; returns **null** when Studio is not visible on a monitor. |
+| relayed `screen_capture` | a quick look. Small inline JPEG; returns **null** when Studio is not visible on a monitor. |
 
 ### 5. Play, then read the console
 

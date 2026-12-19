@@ -144,12 +144,12 @@ assistant row's `error.type`.
 the suite. Regenerate it after a *deliberate* surface change; the diff is the
 contract report.
 
-Type checking: **pyright**, chosen over mypy on measured evidence - both found
-the same 7 real defects, but mypy also reported a false positive at
-`instance.py:728` (it narrows the loop variable in a dict comprehension, not the
-resulting container). The reasoning is in `docs/EVIDENCE.md`. Note the honest
-limit: a defaulted `.get()` on a missing key is legal, so the checker is a
-backstop and the `TypedDict` on `WatchResult` is the actual fix.
+Type checking: **pyright** was chosen over mypy on measured evidence - both found
+the same 7 real defects, but mypy also reported a false positive on the dict
+comprehension in `extended/instance.py` (it narrows the loop variable, not the
+container); `ty` is now the default. Reasoning: `docs/EVIDENCE.md`. Honest limit:
+a defaulted `.get()` on a missing key is legal, so the checker is a backstop and
+the `TypedDict` on `WatchResult` is the actual fix.
 
 ## Launching a Studio
 

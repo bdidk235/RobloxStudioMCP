@@ -342,8 +342,9 @@ caller's branch stays live instead of becoming a different kind of dead code.
 
 pyright over mypy, on measurement
 ([`docs/EVIDENCE.md:300`](EVIDENCE.md)): both found the same 7 real defects;
-mypy additionally reported `instance.py:728`, which is a false positive (line
-727 filters `if when is not None`, so the rebound dict genuinely is
+mypy additionally reported the dict comprehension in `extended/instance.py`
+(line 728 at the time), which is a false positive (the source filters
+`if when is not None` before it, so the rebound dict genuinely is
 `dict[int, float]` — mypy narrows the loop variable in a dict comprehension but
 not the resulting container). Current config: `python/pyrightconfig.json`, three
 rules promoted to errors because each found a real defect on first run.

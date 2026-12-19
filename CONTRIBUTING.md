@@ -15,8 +15,8 @@ here is load-bearing for one of those three facts, so read `TODO.md` before
 
 ## Setup
 
-Commands must be run from `python/` — there is a single toolchain with a
-single working directory.
+Install and example commands run from `python/`. Repository gates run from
+the repo root (see `AGENTS.md`).
 
 ```powershell
 # Python (from python/)

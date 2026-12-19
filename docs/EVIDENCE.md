@@ -319,15 +319,18 @@ Both checkers were installed and run against the whole package.
 | elapsed | 6.1 s | 4.1-6.3 s |
 | after fixes | **1 error (a false positive)** | **0 errors** |
 
-The two agreed on the seven real defects. mypy additionally reported
-`instance.py:728`, which is **wrong**: line 727 filters `if when is not None`, so
-the rebound dict genuinely is `dict[int, float]`. mypy narrows the loop variable
-in a dict comprehension but not the resulting *container* type - a known
-limitation. pyright got it right.
+The two agreed on the seven real defects. mypy additionally reported the dict
+comprehension in `extended/instance.py` (line 728 at the time), which is
+**wrong**: the source filters `if when is not None` before it, so the rebound
+dict genuinely is `dict[int, float]`. mypy narrows the loop variable in a dict
+comprehension but not the resulting *container* type - a known limitation.
+pyright got it right.
 
 **pyright is the gate.** Same true-positive yield, better precision - and
 precision is what decides whether a gate stays respected. mypy remains installed
 and is still useful for `reveal_type` output when narrowing goes wrong.
+*(Later change: `ty` is now the default backend, with pyright selectable via
+`ROBLOX_TYPECHECKER=pyright`; see `python/TYPECHECKING.md`.)*
 
 - [x] **`pyrightconfig.json`**, with only the rules that earn their place. Three
       are errors because each found a real defect on first run:
@@ -3861,6 +3864,13 @@ Follow-up from the same review thread (2026-12-20):
   advertised `replaceAll` item property. `oldString`/`newString`/`replaceAll`
   remain accepted as unadvertised fallbacks in the handler/normalizer; tests
   pin both the hidden-alias behavior and its absence from the schema.
+- **Unadvertised camelCase aliases (internal note):** the canonical edit fields
+  are `old_string`/`new_string`/`replace_all`; the handler and
+  `extended/updater.py` also accept Claude-style `oldString`/`newString`/
+  `replaceAll` as compatibility fallbacks. `extended_script_grep` likewise
+  parses relay result aliases `path`/`target_file`/`name` and
+  `line_number`/`line`/`lineNumber`. These are deliberately not advertised
+  in the schema or public descriptions; keep them as internal compatibility only.
 - **README count drift fixed:** the agent-connect paragraph still said `16`
   extra tools while the tree listing said `18`. Both now say 18, the false
   "no tool count quoted in this file" claim is gone, and the docs-freshness gate

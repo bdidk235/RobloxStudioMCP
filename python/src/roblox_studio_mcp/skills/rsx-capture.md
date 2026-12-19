@@ -1,6 +1,6 @@
 ---
 name: rsx-capture
-description: screen_capture vs extended_capture, and the format argument screen_capture silently ignores. Read before measuring pixels.
+description: screen_capture returns JPEG; extended_capture returns lossless PNG. Read before measuring pixels.
 ---
 
 # Capturing the viewport
@@ -12,20 +12,10 @@ description: screen_capture vs extended_capture, and the format argument screen_
 | to see the scene | `screen_capture` | instant, small JPEG inline |
 | to measure pixels | `extended_capture` | seconds, megabytes, lossless PNG |
 
-## `screen_capture` is JPEG only, and silently ignores `format`
+## `screen_capture` returns JPEG; use `extended_capture` for PNG
 
-There is no format parameter. Eight plausible names were tried:
-
-```
-format  image_format  output_format  mime_type  type  quality  png  ...
-```
-
-Every one returned **byte-identical `image/jpeg` with no error**. They are
-silently ignored rather than rejected.
-
-This matters beyond PNG. A tool that ignores an argument is indistinguishable
-from one that accepts it, so "no error" is not evidence that an option applied.
-Do not conclude a parameter works because the call succeeded.
+`screen_capture` returns an inline `image/jpeg`. For a lossless PNG, use
+`extended_capture`.
 
 ## The DCT codec smears exactly what rendering work measures
 
@@ -66,7 +56,7 @@ Prefer `save_path` over the inline base64 response. The base64 form is large
 enough to dominate a context window on its own.
 
 **When the `save_path` write fails, the image is gone.** The call raises
-`INVALID_ARGUMENT` with a `CAPTURE_OK_RECOVERY` message (`capture.py:377`): the capture succeeded and the scratch module
+`INVALID_ARGUMENT` with a `CAPTURE_OK_RECOVERY` message (`capture.py:374`): the capture succeeded and the scratch module
 was destroyed in a `finally` the moment the base64 was read back, and the RGBA
 buffer dies with the call. **Re-capture — do not retry the write**, there is
 nothing left to write. Either point `save_path` at a parent directory that exists
@@ -104,8 +94,12 @@ smaller slice.
 internals: `DEFAULT_CHUNK` and an `opts.chunk` field the Luau
 reads, but not one the tool exposes. `extended_capture`'s schema has exactly two
 properties, `save_path` and `studio_id`, and unknown arguments are refused before
-dispatch rather than ignored. So there is no smaller slice to ask for at the tool
-level — do not reach for one, and do not read this table as a parameter to tune.
+dispatch rather than ignored (that check applies to extended tools only; see
+`rsx-transport`). It is deliberately not marked read-only because `save_path`
+writes or truncates a host file inside the working directory, so even the
+inline capture form is classified as mutating. There is no smaller slice to
+ask for at the tool level — do not reach for one, and do not read this table
+as a parameter to tune.
 
 ## Where the remaining 1.6 s goes, so you do not chase the wrong part
 
@@ -139,8 +133,8 @@ looks empty.
 import base64, pathlib
 from roblox_studio_mcp import RobloxStudio
 
-studio = await RobloxStudio.connect()          # or command=/args= for the extended server
-result = await studio.screen_capture(capture_id="shot1")
+studio = await RobloxStudio.connect()          # pin studio_id=... when several are attached
+result = await studio.screen_capture(capture_id="shot1", datamodel_type="Edit")
 item = result.content[0]                        # a dict, NOT a string
 blob = base64.b64decode(item["data"])           # {type, data, mimeType}
 ext = {"image/jpeg": ".jpg", "image/png": ".png"}[item["mimeType"]]
@@ -257,7 +251,7 @@ are one picture, and the diagnosis is a guess.
 `screen_capture` does only by echoing the required argument. The handler sets
 `studio_id` on the result from `studio_id or studio.studio_id` — the *resolved*
 id, so it also tells you which Studio an implicit call actually reached
-(`extended_server.py:1223`). That is the cheap post-hoc check for everything
+(`extended_server.py:1772`). That is the cheap post-hoc check for everything
 above, and it costs nothing: read the field on every capture instead of
 re-deriving the target from a name.
 

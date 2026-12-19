@@ -117,10 +117,11 @@ async def main():
     await close_singleton()
 ```
 
-`studio_id` is auto-resolved to the first open Studio — no pin
-needed. Pass `singleton=False` to `connect()` for an isolated per-call
-connection, or call `get_singleton()` / `close_singleton()` directly for the
-same shared behavior.
+`studio_id` is auto-resolved only when exactly one Studio is open. With more
+than one connected, pass or pin `studio_id` explicitly; omitting it raises
+`AMBIGUOUS_STUDIO`. Pass `singleton=False` to `connect()` for an isolated
+per-call connection, or call `get_singleton()` / `close_singleton()` directly
+for the same shared behavior.
 
 A fresh proxy needs a moment after its handshake before its Studio uplink is
 usable. `resolve_studio_id()` rides through that transient "Unable to reach
@@ -173,10 +174,8 @@ apply (which only works while a single Studio is open).
 
 ### Lossless capture
 
-`screen_capture` is for a quick look: a small JPEG, inline, instant. It has no
-format option — `format`, `image_format`, `output_format`, `mime_type`, `type`,
-`quality` and `png` all return byte-identical `image/jpeg` **with no error**, so
-"no error" is not evidence an option applied.
+`screen_capture` is for a quick look: a small JPEG, inline, instant. For a
+lossless PNG, use `extended_capture`.
 
 `extended_capture` is for when the pixels *are* the measurement. It reads the
 framebuffer as raw RGBA and encodes PNG host-side, so it is byte-exact:
@@ -198,8 +197,8 @@ How it works, because the constraints are not obvious:
 | Step | Detail |
 | --- | --- |
 | Read | `CaptureService:CaptureScreenshot` → `CreateEditableImageAsync` → **one** `ReadPixelsBuffer`. No 1024px tiling: 2048x1024 (2 M px) reads back exactly. |
-| Encode | base64 computed in Luau for the chunked-write path (`buffer.tostring` is *not* base64, it returns a byte-string of the input length); `extended_capture`'s PNG return is encoded host-side instead. |
-| Write | chunked into a scratch `ModuleScript` under `PluginGuiService` via `ScriptEditorService:UpdateSourceAsync(target, cb)`. Ceiling 6,291,456 B; 8 MB fails `bad allocation`. |
+| Encode | `EncodingService:Base64Encode` accepts a buffer and produces base64 in Luau (`buffer.tostring` is a fast ASCII copy, not base64); `extended_capture`'s PNG is encoded host-side from the decoded RGBA. |
+| Write | one `ScriptEditorService:UpdateSourceAsync(target, cb)` into a scratch `ModuleScript` under `PluginGuiService` for a payload that fits: the default slice is the 6,291,456-char ceiling, so larger payloads are refused up front (8 MB fails `bad allocation`). |
 | Read back | `script_read`, stripping its `     1→` line prefixes. |
 
 A 1233x754 viewport is 4,958,304 base64 chars, so it fits one module with
@@ -211,7 +210,7 @@ truncated — shrink the viewport or tile the read. Over that ceiling the
 The scratch module is studio-only, so a capture never reaches the place file, a
 published place, or a team create, and it is destroyed on every exit path.
 
-### Stable identity across restarts
+### Session identity (not durable across restarts)
 
 `studio_id` is minted by the proxy process and changes on every Studio restart,
 so it is a transport token, not an identity. There is no in-band path to it:
@@ -244,15 +243,16 @@ resolve_instance()          # ambiguous -> every candidate, no guess
 # {'status': 'ambiguous', 'candidates': [...]}
 ```
 
-`id_changed` is `True` once an instance has been seen under more than one
-`studio_id`, which is how a restart shows up under a stable key.
+`id_changed` is `True` once the same `debug_id` has been seen under more than
+one `studio_id`. It does not make a restart traceable: a Studio restart changes
+both values, so it appears as a new entry.
 
 **Read it in Edit mode.** `GetDebugId` identifies the DataModel root, not the
 process, and a play session reports a different value for the same Studio
 (`0_185967` in Edit vs `0_1623123` in Server), so a Server-side read is not
-comparable. Whether the value survives a Studio restart is **unverified** — it
-is derived from the place instance, so it is expected to be stable, but that has
-not been measured.
+comparable. It is session-scoped and does **not** survive a Studio restart:
+measured on the same place file, `0_186696` before a restart and `0_186502`
+after.
 
 ### Unrecognised `list_roblox_studios` payloads
 

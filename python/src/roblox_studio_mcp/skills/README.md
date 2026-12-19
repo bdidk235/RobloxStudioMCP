@@ -153,9 +153,10 @@ checked rather than trusted: the suite fails a skill that breaks either.
 
 1. Create `rsx-<name>.md` in this folder, with frontmatter whose `name` matches
    the filename.
-2. Run the Python tests (`python -m pytest tests -q` from `python/`).
-   They parse the real files, so a malformed one fails the suite, and
-   `test_skill_refs.py` checks every `file:line` pointer in the body.
+2. Run the Python tests (`PYTHONPATH=python/src python -m pytest
+   python/tests -q` from the repo root; see `AGENTS.md`). They parse the real
+   files, so a malformed one fails the suite, and `test_skill_refs.py` checks
+   every `file:line` pointer in the body.
 3. The index is rebuilt from the files, so there is nothing to register.
 4. Nothing to add to the packaging: `[tool.setuptools.package-data]` already
    globs `skills/*.md`, and a test fails if a file here is not covered by that

@@ -57,7 +57,7 @@ window.CATALOG = [
         req: ["file_path"], opt: ["datamodel_type", "studio_id"],
         ret: "Execution result text (proven to ~1 MB single-shot)." },
       { n: "extended_capture", o: "ext",
-        d: "LOSSLESS capture. screen_capture is a small inline JPEG for a quick look and silently ignores any format argument; use THIS when the pixels are the measurement. Raw RGBA read from the framebuffer, PNG encoded host-side, byte-exact. Refuses viewports over the measured 6 MB scratch ceiling rather than truncating.",
+        d: "LOSSLESS capture. screen_capture is a small inline JPEG for a quick look; use THIS when the pixels are the measurement. Raw RGBA read from the framebuffer, PNG encoded host-side, byte-exact. Refuses viewports over the measured 6 MB scratch ceiling rather than truncating.",
         req: [], opt: ["save_path", "studio_id"],
         ret: "{width, height, png_bytes, mime, lossless, save_path | png_base64, studio_id}." },
       { n: "extended_studio_identity", o: "ext",

@@ -374,10 +374,10 @@ mode this project exists to prevent. The rest live in the `rsx-*` skills.
 - **Never print bulk data.** A multi-megabyte `print` permanently wedges that
   Studio's console output until it is restarted. Report measurements through
   instance attributes instead.
-- **`screen_capture` requires a `studio_id`** — the schema refuses the call
-  without one. It is JPEG, so it smears 1px edges; `extended_capture` is
-  lossless PNG, names the `studio_id` it captured, and can save to a file
-  instead of returning megabytes.
+- **`screen_capture` requires `capture_id`, `datamodel_type`, and `studio_id`**
+  — the schema refuses a call missing one. It returns JPEG, so it smears 1px
+  edges; `extended_capture` is lossless PNG, names the `studio_id` it
+  captured, and can save to a file instead of returning megabytes.
 - **`return` loses array-ness.** A Luau array comes back as an object with
   `"1"`, `"2"` keys, and `Vector2` as the single string `"3, 4"`. To return
   data, serialise at the source (`HttpService:JSONEncode`) — that survives
@@ -499,7 +499,7 @@ did exactly that. Relayed Studio tools are exempt: their schemas belong to
 Studio and cannot be extended here, so an argument this server does not know
 may still be valid upstream. The consequence is that a typo on a relayed tool
 can be ignored by Studio and return a plausible wrong answer; `extended_capture`
-exists partly because relayed `screen_capture` silently ignores `format`.
+exists partly because relayed `screen_capture` only returns JPEG.
 And `tests/test_closed_sets.py` checks exhaustiveness: every error code is
 producible and every advertised `action` is handled rather than merely accepted.
 

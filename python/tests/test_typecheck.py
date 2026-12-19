@@ -12,9 +12,10 @@ That asymmetry is the thing this file closes.
 
 **mypy or pyright?** Both were installed and run against the whole package, and
 the results are recorded in `TODO.md`. Both found the same seven real defects.
-mypy additionally reported `instance.py:728`, which is a **false positive**: it
-narrows the loop variable in a dict comprehension but not the resulting container
-type, and line 727 has already filtered `when is not None`. pyright was right.
+mypy additionally reported the dict comprehension in `extended/instance.py`
+(line 728 at the time), which is a **false positive**: it narrows the loop
+variable in a dict comprehension but not the resulting container type, and the
+source has already filtered `when is not None`. pyright was right.
 Same true-positive yield, better precision, so pyright held the gate - and
 precision is what decides whether a gate stays respected.
 
