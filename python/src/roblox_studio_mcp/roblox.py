@@ -487,8 +487,10 @@ async def get_singleton(
 
     The first call creates and connects a client; every subsequent call returns
     the same instance (reconnecting only if the underlying connection dropped).
-    This gives you a single shared connection instead of spawning a fresh proxy
-    per call. Close it with :func:`close_singleton`.
+    This gives you one shared connection within this Python process instead of
+    spawning a fresh proxy per call. It is **not** shared across processes:
+    separate MCP servers or other processes each have their own singleton and
+    proxy child. Close it with :func:`close_singleton`.
 
     Parameters
     ----------

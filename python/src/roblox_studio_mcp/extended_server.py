@@ -246,11 +246,6 @@ _EXTENDED_TOOLS: List[Tool] = [
                                     "of old_string instead of requiring exactly one match."
                                 ),
                             },
-                            "replaceAll": {
-                                "type": "boolean",
-                                "default": False,
-                                "description": "Alias of replace_all.",
-                            },
                         },
                         "required": ["old_string", "new_string"],
                     },
@@ -920,9 +915,9 @@ _EXTENDED_TOOLS.extend(
             name="extended_studio_identity",
             description=(
                 "This Studio's game:GetDebugId(). Separates two Studios on one "
-                "place; does NOT survive a restart, so it is session-scoped.  "
-                "Prefers Edit; falls back to a play-session read when Edit is "
-                "unavailable, and reports which datamodel answered.  "
+                "place; does NOT survive a restart and is not a unique ID; "
+                "session-scoped only.  Prefers Edit; falls back to a play-session "
+                "read when unavailable, and reports which datamodel answered.  "
                 "See the rsx-targeting skill."
             ),
             input_schema={

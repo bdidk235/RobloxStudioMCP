@@ -603,6 +603,12 @@ class TestExtendedToolDescriptions(unittest.TestCase):
         )
         item_props = schema["properties"]["edits"]["items"]["properties"]
         self.assertIn("replace_all", item_props)
+        self.assertNotIn(
+            "replaceAll", item_props,
+            "camelCase aliases stay unadvertised fallbacks, not schema surface",
+        )
+        self.assertNotIn("oldString", item_props)
+        self.assertNotIn("newString", item_props)
 
     def test_traps_that_fail_silently_are_stated(self):
         from roblox_studio_mcp.extended_server import _EXTENDED_TOOLS

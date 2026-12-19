@@ -145,7 +145,7 @@ Contributors want `.[dev]` instead (pytest, pyright); see
 ### Connect your coding agent
 
 Any agent that speaks MCP over stdio can drive Studio through this. The command
-is the same everywhere — the **extended** server, with the 16 extra tools:
+is the same everywhere — the **extended** server, with the 18 extended tools:
 
 ```powershell
 python -m roblox_studio_mcp.extended_server
@@ -240,8 +240,9 @@ Two things worth knowing before you build on it:
   *not* close on exit by design, but interpreter shutdown now reaps its proxy
   child, so a plain `async with await RobloxStudio.connect()` script also ends
   clean: no orphan process, no `RuntimeError: Event loop is closed` on Windows.
-  Either form works; the shared one exists so long-lived hosts don't pay a
-  fresh proxy per call.
+  Either form works; the shared one exists so a long-lived Python process does
+  not pay a fresh proxy per call. It is **per process**: separate MCP servers
+  or other processes do not share it and each launch their own proxy child.
 - **One Studio means no `studio_id`.** With a single Studio attached the id is
   resolved on every call. With two or more, `connect(studio_id=...)` is required
   and omitting it raises `AMBIGUOUS_STUDIO` rather than picking one — a silently
@@ -295,10 +296,9 @@ This section and the traps below are for driving the tools; everything above is
 for deciding how to install the client. If you are an agent, start at
 `extended_skill` rather than here.
 
-There is no tool count quoted in this file — it is a generated contract, and a
-number in prose drifts. The live list is whatever `tools/list` returns; the
-enforced copy is `contract/tools.json`. Grouped by what you are trying to do,
-with the one to reach for first.
+The live list is whatever `tools/list` returns; the enforced copy is
+`contract/tools.json`, and the counts quoted in this file are checked against
+it. Grouped by what you are trying to do, with the one to reach for first.
 
 ### Find things
 
@@ -383,9 +383,9 @@ mode this project exists to prevent. The rest live in the `rsx-*` skills.
   data, serialise at the source (`HttpService:JSONEncode`) — that survives
   intact. See `rsx-transport`.
 - **`studio_id` is not an identity.** The proxy mints it and it changes on every
-  restart; `GetDebugId` also changes on restart. Re-resolve each session, never
-  write one into a file, and pass it explicitly whenever more than one Studio is
-  attached.
+  restart; `GetDebugId` also changes on restart and is a session-scoped label,
+  not a unique ID. Re-resolve each session, never write either into a file, and
+  pass `studio_id` explicitly whenever more than one Studio is attached.
 
 ## Examples
 
@@ -492,9 +492,14 @@ unnoticed. Regenerate it after a deliberate surface change —
 report.
 
 Two of these gates catch **silent** wrong answers, which is the failure class
-this project keeps paying for. Unknown parameters are refused before dispatch,
-because a silently-ignored argument produces a plausible wrong
-answer *and reports success* — three separate incidents here did exactly that.
+this project keeps paying for. Unknown parameters on **extended** tools are
+refused before dispatch, because a silently-ignored argument produces a
+plausible wrong answer *and reports success* — three separate incidents here
+did exactly that. Relayed Studio tools are exempt: their schemas belong to
+Studio and cannot be extended here, so an argument this server does not know
+may still be valid upstream. The consequence is that a typo on a relayed tool
+can be ignored by Studio and return a plausible wrong answer; `extended_capture`
+exists partly because relayed `screen_capture` silently ignores `format`.
 And `tests/test_closed_sets.py` checks exhaustiveness: every error code is
 producible and every advertised `action` is handled rather than merely accepted.
 

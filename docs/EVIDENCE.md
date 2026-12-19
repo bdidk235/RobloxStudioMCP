@@ -3850,6 +3850,35 @@ for relayed upstream tools; `extended_capture` is not marked read-only; nested
 camelCase aliases in update/search payloads; session-scoped identity; singleton
 `RobloxStudio.connect()` reuse; `stop` console-token authority.
 
+Follow-up from the same review thread (2026-12-20):
+
+- **Relayed unknown-arg exemption documented in user-facing docs:** README's
+  gates section, the RUNBOOK `INVALID_ARGUMENT` row and `rsx-transport` now say
+  that rejection applies only to extended tools, why relayed schemas are not
+  validated here, and that a relayed typo can still be ignored. A feedback
+  request to Studio can name the same gap; it was drafted, not sent.
+- **`extended_update_script` schema advertises snake_case only:** removed the
+  advertised `replaceAll` item property. `oldString`/`newString`/`replaceAll`
+  remain accepted as unadvertised fallbacks in the handler/normalizer; tests
+  pin both the hidden-alias behavior and its absence from the schema.
+- **README count drift fixed:** the agent-connect paragraph still said `16`
+  extra tools while the tree listing said `18`. Both now say 18, the false
+  "no tool count quoted in this file" claim is gone, and the docs-freshness gate
+  checks **every** count match rather than only the first.
+- **`GetDebugId` wording:** `extended_studio_identity` and the README traps
+  now say explicitly that it is a session-scoped label, not a unique ID; it is
+  still useful only for separating two live Studios on the same place.
+- **Runbook stop text corrected:** the line "Non-dry-run requires `confirm=true`"
+  was stale — there is no `confirm` parameter and never was (see the 2026-10-09
+  record above). Step 6 now describes what `dry_run` actually does (resolve +
+  revalidate, report `pid`/`would_stop`, no kill, no console token) and when a
+  real stop may print the `RBXPID` join token.
+- **Singleton scope clarified:** `get_singleton` and README now say the shared
+  connection is per Python process; separate MCP servers/processes still each
+  launch their own proxy child. The default was left unchanged.
+
 **Settles against:** missing `action` listing studios, `timeout_seconds: 0`
 waiting 30s, `targets` rejected by `extended_playtest_report`, `_RELAY_GUARD_NOTES`
-returning, and docs quoting a count other than contract/tools.json.
+returning, docs quoting a count other than contract/tools.json, a README warning
+that counts are absent while quoting one, and a runbook demanding a `confirm`
+argument the schema does not declare.

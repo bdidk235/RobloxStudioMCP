@@ -95,10 +95,20 @@ For **headless** Studio, finish with `save_place` then `close_place`; the
 process exits by itself. **Do not stop or kill a headless process** — unsaved
 edits are lost and there is no undo.
 
-For a desktop Studio, `extended_manage_instance action=stop studio_id=<id>
-dry_run=true` first. It **terminates the process**, irreversibly, and it does
-not end a play session. Non-dry-run requires `confirm=true`. Termination tries a
-graceful exit first and escalates only if the process is still alive.
+For a desktop Studio, call `extended_manage_instance action=stop
+studio_id=<id> dry_run=true` first. A dry run resolves the target and
+revalidates the PID, then reports `pid`, `resolved_by`, `would_stop` and
+`witnessed_by` without killing anything or printing a console token. There is
+no `confirm=true` parameter: a real stop (omitting `dry_run`) **terminates the
+process**, irreversibly, and does not end a play session. It revalidates the
+PID immediately before killing; termination tries a graceful exit first and
+escalates only if the process is still alive.
+
+If the logs cannot distinguish several candidates, a real stop may print one
+`RBXPID...` join token into the named Studio's console and read the Studio
+logs to identify its PID, bounded to that candidate pool. A dry run never
+prints; ambiguous placement without permission to print refuses with
+`needs_console_write: true`.
 
 **It does not end a play session** — that is `start_stop_play is_start=false`.
 
@@ -124,7 +134,7 @@ an unrecognised failure is still legible:
 | `CAPABILITY_DENIED` | plugin security or an elevated capability blocked it | this is the place-file confinement and the write-path checks: pass a `save_path` inside the working directory, or use a tool rated for the operation |
 | `TIMEOUT` | the request outlived its deadline | there is a movable deadline extended by progress notifications and a hard ceiling past it; re-run, then look for a wedged proxy |
 | `LUA_ERROR` | a Luau fault in caller-supplied code | read the engine's message verbatim, it is preserved unmodified |
-| `INVALID_ARGUMENT` | the arguments were rejected | the message names the argument and the problem; unknown arguments are refused before dispatch, never ignored |
+| `INVALID_ARGUMENT` | the arguments were rejected | the message names the argument and the problem; unknown arguments are refused before dispatch **for extended tools**. Relayed Studio tools are passed through with their own schemas, so an unknown argument there may be ignored by Studio |
 | `UNKNOWN` | nothing above matched | the message text is preserved — classify it above by its wording and file the gap |
 
 Codes are classified from the engine's own words (`extended/errors.py`,

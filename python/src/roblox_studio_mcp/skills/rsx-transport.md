@@ -9,6 +9,17 @@ These fail quietly. A tool call that hits one of them returns a well-formed
 reply that is missing data, or an error that names the wrong cause. Every number
 here is measured, not documented.
 
+## Unknown arguments are refused only on extended tools
+
+Every `extended_*` tool rejects an argument its schema does not declare, before
+dispatch, with `INVALID_ARGUMENT` naming the accepted fields. **Relayed Studio
+tools do not have that check.** Their schemas belong to Studio, this server
+forwards their arguments untouched, and a parameter unknown here may still be
+valid upstream. So `screen_capture` accepting `format: "png"` and returning JPEG
+is not a bug in this server, and a typo on any relayed tool can be silently
+ignored by Studio into a plausible wrong answer. Prefer an `extended_*` wrapper
+when one exists, and check relayed argument names against Studio's own schema.
+
 ## `return` loses array-ness, and it cannot be put back
 
 **This one is not ours to fix, and knowing that saves a lot of wasted effort.**

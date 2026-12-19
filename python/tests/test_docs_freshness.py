@@ -344,9 +344,9 @@ class TestExtendedToolCountsMatchContract(unittest.TestCase):
 
     def _quoted(self, relative, pattern):
         text = (REPO / relative).read_text(encoding="utf-8")
-        match = re.search(pattern, text)
-        self.assertIsNotNone(match, f"no extended-tool count in {relative}")
-        return int(match.group(1))
+        found = [int(value) for value in re.findall(pattern, text)]
+        self.assertTrue(found, f"no extended-tool count in {relative}")
+        return found
 
     def test_docs_quote_the_contract_count(self):
         cases = (
@@ -358,7 +358,7 @@ class TestExtendedToolCountsMatchContract(unittest.TestCase):
             with self.subTest(file=relative):
                 self.assertEqual(
                     self._quoted(relative, pattern),
-                    self.count,
+                    [self.count] * len(self._quoted(relative, pattern)),
                     f"{relative} quotes a stale extended-tool count; "
                     "contract/tools.json is the generated truth",
                 )
