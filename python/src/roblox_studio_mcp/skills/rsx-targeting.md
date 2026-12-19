@@ -157,7 +157,7 @@ or logs that could not be read. Only those, and a server or client reporting
 
 ## `action=list` returns both sides, deliberately unjoined
 
-`extended_manage_instance` with `action=list` (the default) returns **`processes`
+`extended_manage_instance` with `action=list` returns **`processes`
 and `mesh` as two separate lists** - not one joined table. Each mesh row carries
 the `studio_id` every other tool takes, which is the point: `processes` are OS
 processes and carry no `studio_id`, so before this both halves had to be fetched

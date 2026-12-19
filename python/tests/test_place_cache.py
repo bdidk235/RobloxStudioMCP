@@ -315,7 +315,9 @@ class ManageInstancePlaceActions(unittest.TestCase):
         payload = self._opened_uri(95206881, 0)
         self.assertEqual(payload["action"], "launch_uri")
         self.assertEqual(payload["place_id"], 95206881)
-        self.assertTrue(payload["opened"])
+        self.assertTrue(payload["dispatched"])
+        self.assertFalse(payload["attached"])
+        self.assertNotIn("opened", payload, "handing a URI to the OS is not an open Studio")
         self.assertEqual(
             payload["uri"],
             "roblox-studio:1+task:EditPlace+placeId:95206881+universeId:0",

@@ -348,6 +348,23 @@
       },
       "code": "INVALID_ARGUMENT",
       "message": "universe_id applies only to action='launch_uri'; headless place launches take place_id only."
+    },
+    {
+      "name": "manage: missing action",
+      "tool": "extended_manage_instance",
+      "args": {},
+      "code": "INVALID_ARGUMENT",
+      "message": "action must be a non-empty string, got null."
+    },
+    {
+      "name": "wait_for: timeout_seconds zero",
+      "tool": "extended_wait_for",
+      "args": {
+        "condition": "true",
+        "timeout_seconds": 0
+      },
+      "code": "INVALID_ARGUMENT",
+      "message": "timeout_seconds must be a number above 0, got 0."
     }
   ],
   "deliberately_not_argument_faults": [

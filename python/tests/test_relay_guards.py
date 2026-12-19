@@ -58,11 +58,9 @@ class FakeClient:
 
 class ScreenCaptureGuard(unittest.TestCase):
     async def _run(self, client, args):
-        from roblox_studio_mcp.extended_server import _RELAY_GUARD_NOTES
-
-        _RELAY_GUARD_NOTES.clear()
-        await _guard_screen_capture(client, args)
-        return list(_RELAY_GUARD_NOTES)
+        notes = []
+        await _guard_screen_capture(client, args, notes)
+        return notes
 
 
 class OneStudio(ScreenCaptureGuard):

@@ -205,7 +205,7 @@ roblox-studio:1+task:EditPlace+placeId:<id>+universeId:<id>
 ## MCP Server
 
 Uses the **extended** Studio MCP server (`roblox_studio_mcp.extended_server`),
-which adds **17** tools on top of the raw Studio MCP tools:
+which adds **18** tools on top of the raw Studio MCP tools:
 
 - `extended_write_script` - full-body script replacement with status return (`created` / `wrote` / `unchanged`)
 - `extended_update_script` - batch edits with graceful skipping (`skip_missing`, `skip_no_ops`) and structured `UpdateResult`
@@ -214,6 +214,7 @@ which adds **17** tools on top of the raw Studio MCP tools:
 - `extended_insert_asset_from_file` - insert local files (scripts via write_script, models via game:LoadLocalAsset, images via store_image)
 - `extended_watch_output` - console lines since your last call, filtered by `pattern`, capped by `max_lines`
 - `extended_run_tests` - play test + capture console output as test summary
+- `extended_playtest_report` - verdict report over the same run; console/protocol evidence only
 - `extended_execute_luau_from_file` - execute Luau source read from a local file
 - `extended_breakpoints` / `extended_clear_breakpoints` - non-halting logpoints
 - `extended_capture` - lossless PNG

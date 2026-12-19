@@ -1075,23 +1075,16 @@ class TestRelayedCallAnswersOnce(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_single_response_carries_the_guard_note(self):
         """Or the fix traded a protocol violation for silent loss, which is
-        worse. The pass-through calls `_RELAY_GUARD_NOTES.clear()` before the
-        upstream call, so the note has to be seeded on a list whose clear is a
-        no-op - patching the real list is not enough, the clear wipes it."""
+        worse. Notes now live per request on the list dispatch passes to the
+        guard; a guard that cannot check appends one there."""
         from roblox_studio_mcp import extended_server as server
 
-        class _Seeded(list):
-            def clear(self):
-                pass
+        async def fake_guard(client, arguments, notes):
+            notes.append("guard did not run")
 
-        server._RELAY_GUARD_NOTES.clear()
-        try:
-            with mock.patch.object(server, "_RELAY_GUARD_NOTES",
-                                   _Seeded(["guard did not run"])):
-                sent = await self._drive(self._FakeClient({"content": []}),
-                                         self._relayed())
-        finally:
-            server._RELAY_GUARD_NOTES.clear()
+        with mock.patch.dict(server._RELAY_GUARDS, {"screen_capture": fake_guard}):
+            sent = await self._drive(self._FakeClient({"content": []}),
+                                     self._relayed())
         self.assertEqual(len(sent), 1)
         self.assertEqual(
             sent[0]["result"].get("proxy_note"), ["guard did not run"],

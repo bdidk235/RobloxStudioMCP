@@ -100,7 +100,7 @@ LICENSE                 MIT
 client.py           generic MCP JSON-RPC client
 roblox.py           RobloxStudio convenience wrapper
 server.py           stdio MCP server (base, passes through to Studio MCP)
-extended_server.py  stdio MCP server with the 16 extended tools
+extended_server.py  stdio MCP server with the 18 extended tools
 types.py
 errors.py           error codes
 extended/

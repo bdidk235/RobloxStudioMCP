@@ -103,7 +103,7 @@ window.DOC = {
     },
     {
       id: "tools",
-      title: "4. Full tool catalog - 16 extended",
+      title: "4. Full tool catalog - 18 extended",
       blocks: [
         {
           type: "p",

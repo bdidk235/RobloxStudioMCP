@@ -37,9 +37,9 @@ place by id (default `95206881` baseplate) and returns a unique temp copy.
   attribute-only changes are not saved; Teams Create reopen can briefly load
   the previous version.
 - `make_place` reuses its per-user cache; `places` lists cached places.
-- `launch_uri` returns the URI and `opened: true`; Studio attaches
-  asynchronously — call `action=list` or `extended_list_studios` for its
-  `studio_id`.
+- `launch_uri` returns the URI and `dispatched: true` with
+  `attached: false`; Studio attaches asynchronously — call `action=list` or
+  `extended_list_studios` for its `studio_id`.
 - **Ask before saving a place.** Local (`.rbxl`) has **no API** — there is no
   plugin-side save either. Cloud (`AssetService:SavePlaceAsync`) writes to
   Roblox, is rate-limited, and needs `AssetCreateUpdate`. Omitting the id saves

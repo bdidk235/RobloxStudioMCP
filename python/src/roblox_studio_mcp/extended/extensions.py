@@ -890,8 +890,6 @@ async def playtest_report(
     attempts: int = 1,
     wait_seconds: float = 2.0,
     timeout_seconds: Optional[float] = None,
-    project: Optional[str] = None,
-    agent: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the place and return a machine-readable playtest verdict report.
 

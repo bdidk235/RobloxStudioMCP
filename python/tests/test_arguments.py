@@ -305,3 +305,82 @@ class InapplicableArgumentsAreRefused(unittest.TestCase):
             self._call(None, {"action": "stop", "dry_run": True})
         self.assertIn("studio_id is required", caught.exception.message)
 
+
+class AdvertisedContractEdges(unittest.TestCase):
+    """Regressions for schema/handler mismatches that made args unreachable."""
+
+    def test_manage_instance_requires_action_like_its_schema(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        with self.assertRaises(ToolError) as caught:
+            asyncio.run(es._call_manage_instance(None, {}))
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("action must be a non-empty string", caught.exception.message)
+
+    def test_list_studios_does_not_accept_an_undeclared_studio_id(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        tool = next(
+            t for t in es._EXTENDED_TOOLS if t.name == "extended_list_studios"
+        )
+        self.assertNotIn("studio_id", tool.input_schema["properties"])
+        with self.assertRaises(ToolError) as caught:
+            es._reject_unknown_arguments("extended_list_studios", {"studio_id": "x"})
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("studio_id", caught.exception.message)
+
+    def test_playtest_report_advertises_targets_and_rejects_dead_project(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        self.assertIsNone(
+            es._reject_unknown_arguments("extended_playtest_report", {"targets": "menu"})
+        )
+        with self.assertRaises(ToolError):
+            es._reject_unknown_arguments("extended_playtest_report", {"project": "x"})
+
+    def test_playtest_report_handler_forwards_targets(self):
+        calls = {}
+
+        async def fake_report(studio, **kwargs):
+            calls.update(kwargs)
+            return {"schema": "stub", "config": {"targets": kwargs.get("targets")}}
+
+        with mock.patch(
+            "roblox_studio_mcp.extended.extensions.playtest_report", fake_report
+        ):
+            result = asyncio.run(
+                es._call_playtest_report(None, {"targets": "menu"})
+            )
+        self.assertEqual(calls["targets"], "menu")
+        self.assertNotIn("project", calls)
+        self.assertEqual(json.loads(result["content"][0]["text"])["config"]["targets"], "menu")
+
+    def _wait_timeout(self, arguments):
+        calls = []
+
+        async def fake_wait(studio, condition, timeout, datamodel_type="Edit"):
+            calls.append(timeout)
+            return {"ok": True}
+
+        with mock.patch(
+            "roblox_studio_mcp.extended.waiting.wait_for", fake_wait
+        ):
+            asyncio.run(es._call_wait_for(None, arguments))
+        return calls[-1]
+
+    def test_wait_for_default_and_explicit_timeouts(self):
+        self.assertEqual(self._wait_timeout({"condition": "true"}), 30.0)
+        self.assertEqual(
+            self._wait_timeout({"condition": "true", "timeout_seconds": 0.25}), 0.25
+        )
+
+    def test_wait_for_rejects_zero_and_non_positive_timeout(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        for bad in (0, 0.0, -1, "3", True, False):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ToolError) as caught:
+                    self._wait_timeout({"condition": "true", "timeout_seconds": bad})
+                self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+                self.assertIn("timeout_seconds", caught.exception.message)
+

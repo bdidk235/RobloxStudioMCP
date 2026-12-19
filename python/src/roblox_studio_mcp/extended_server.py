@@ -1,12 +1,9 @@
 """Extended stdio MCP server that wraps the Studio MCP with write/update tools.
 
 This server is a thin layer over the standard Studio MCP proxy that adds
-convenience tools on top of the raw Studio MCP tools (see _EXTENDED_TOOLS):
-
-* ``extended_write_script`` — full-body script replacement (write semantics)
-* ``extended_update_script`` — batch edits with graceful skipping + warnings
-* ``extended_list_studios`` — Studio instances with a stable, host-registered
-  identity (``GetDebugId``) so they stay traceable across proxy restarts
+extended tools on top of the raw Studio MCP tools; ``_EXTENDED_TOOLS`` is the
+single source of truth for the current list and schemas (scripts, discovery,
+capture, playtests, sessions, places, skills).
 
 The server connects to a running Studio instance via the standard Studio MCP
 proxy, then exposes the extended tools alongside the raw ones.  Claude Code (or
@@ -386,10 +383,10 @@ def _optional_int(
 def _error_payload(exc: BaseException) -> Dict[str, Any]:
     """A JSON-RPC error carrying a stable code and structured data.
 
-    ``-32000`` is kept as the numeric code because that is what the transport
-    and existing clients expect; the stable string code lives in ``data.code``
-    for callers that want to branch, and is duplicated at the top level of
-    ``error`` for readability.
+    ``-32000`` stays the JSON-RPC numeric code because that is what the
+    transport and existing clients expect. The stable string code lives in
+    ``data.code`` for callers that want to branch; ``error.code`` is never the
+    stable string.
     """
     err = classify(exc)
     return {
@@ -671,6 +668,13 @@ _EXTENDED_TOOLS.extend(
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Scripts that must exist, else blocked.",
+                    },
+                    "targets": {
+                        "type": "string",
+                        "description": (
+                            "Label for what is being tested, recorded in "
+                            "config.targets; does not filter runs."
+                        ),
                     },
                     "wait_seconds": {
                         "type": "number",
@@ -1241,7 +1245,6 @@ async def _call_playtest_report(
         attempts=arguments.get("attempts", 1),
         wait_seconds=arguments.get("wait_seconds", 2.0),
         timeout_seconds=arguments.get("timeout_seconds"),
-        project=arguments.get("project"),
     )
     return {
         "content": [{"type": "text", "text": json.dumps(report, indent=2)}],
@@ -1335,8 +1338,23 @@ async def _call_wait_for(
     from .extended.waiting import wait_for
 
     condition = _require_str(arguments, "condition")
-    timeout = float(arguments.get("timeout_seconds") or 30.0)
-    datamodel = str(arguments.get("datamodel_type") or "Edit")
+    raw_timeout = arguments.get("timeout_seconds")
+    if raw_timeout is None:
+        timeout = 30.0
+    elif (
+        isinstance(raw_timeout, bool)
+        or not isinstance(raw_timeout, (int, float))
+        or not raw_timeout > 0
+    ):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "timeout_seconds must be a number above 0, got %s."
+            % describe(raw_timeout),
+        )
+    else:
+        timeout = float(raw_timeout)
+    raw_datamodel = arguments.get("datamodel_type")
+    datamodel = "Edit" if raw_datamodel is None else str(raw_datamodel)
     studio = _RobloxStudio(
         client=client, studio_id=arguments.get("studio_id")
     )
@@ -1368,7 +1386,7 @@ async def _call_manage_instance(
 ) -> Dict[str, Any]:
     from .extended import instance as inst
 
-    action = str(arguments.get("action", "list"))
+    action = _require_str(arguments, "action")
     # A safety flag that is accepted and then ignored is the worse half of the
     # silently-dropped-parameter class: the caller passed it *to be safe*, and
     # the call reports success after doing the thing it was meant to prevent.
@@ -1538,10 +1556,12 @@ async def _call_manage_instance(
             "action": action,
             "place_id": place_id,
             "uri": uri,
-            "opened": True,
+            "dispatched": True,
+            "attached": False,
             "note": (
-                "The protocol handler starts Studio asynchronously; call "
-                "action='list' or extended_list_studios for the new studio_id."
+                "The URI was handed to the protocol handler. Studio starts "
+                "asynchronously and is not attached yet; call action='list' or "
+                "extended_list_studios for the new studio_id."
             ),
         }
     elif action == "stop":
@@ -1830,7 +1850,7 @@ async def _call_list_studios(
         # `list_instances` takes the wrapper as its first parameter and only
         # closes a client it opened itself, so nothing about the result changes:
         # same rows, one proxy.
-        studio = _RobloxStudio(client=client, studio_id=arguments.get("studio_id"))
+        studio = _RobloxStudio(client=client)
         result = await list_instances(studio, refresh=True)
     else:
         from .extended.registry import load_all, registry_path
@@ -1880,7 +1900,9 @@ async def _call_script_grep(
 
 
 async def _guard_screen_capture(
-    client: MCPClient, arguments: Dict[str, Any]
+    client: MCPClient,
+    arguments: Dict[str, Any],
+    notes: Optional[List[str]] = None,
 ) -> None:
     """Refuse `screen_capture` when the target is ambiguous. Request P0.1.
 
@@ -1900,7 +1922,8 @@ async def _guard_screen_capture(
     for, so it is recorded as unexplained rather than as a live hazard.
 
     With exactly one Studio attached, pass through. With more, raise and name
-    them. Never pick one.
+    them. Never pick one. Non-fatal notes append to the per-request ``notes``
+    list supplied by dispatch (None for direct callers).
     """
     if arguments.get("studio_id"):
         return
@@ -1911,7 +1934,9 @@ async def _guard_screen_capture(
         # If the mesh cannot be read, refusing would block a call that may well
         # have been unambiguous. Pass through and say why, rather than turning
         # a transport hiccup into a refusal that reads as a policy decision.
-        _RELAY_GUARD_NOTES.append(
+        if notes is None:
+            notes = []
+        notes.append(
             "Could not read the Studio list to check the capture target (%s); "
             "passing through, so the capture may be of the wrong Studio." % exc
         )
@@ -1944,9 +1969,6 @@ async def _guard_screen_capture(
 _RELAY_GUARDS: Dict[str, Callable[..., Awaitable[None]]] = {
     "screen_capture": _guard_screen_capture,
 }
-
-#: Non-fatal notes produced by guards on a pass-through, reported alongside it.
-_RELAY_GUARD_NOTES: List[str] = []
 
 
 _EXTENDED_HANDLERS = {
@@ -2333,19 +2355,20 @@ async def _handle_message(
         # rather than pick. Passing the call through is the one option that
         # cannot be defended, because it produces a plausible wrong answer.
         guard = _RELAY_GUARDS.get(str(name))
+        guard_notes: List[str] = []
         if guard is not None:
             try:
                 # AWAITED. This line shipped without it, and that made the whole
                 # P0.1 guard dead code: the coroutine was created and dropped, so
-                # `except ToolError` below could never fire, `_RELAY_GUARD_NOTES`
-                # never populated, and `screen_capture` captured the wrong Studio
+                # `except ToolError` below could never fire, guard notes never
+                # populated, and `screen_capture` captured the wrong Studio
                 # exactly as before - on the Python server, which is the one
                 # actually configured. The unit tests passed because they called
                 # `_guard_screen_capture` directly and never went through dispatch,
                 # and pyright missed it because `_RELAY_GUARDS` is typed
                 # `Dict[str, Any]`, which erases the coroutine type. A test that
                 # skips the call path is a test that cannot see this class of bug.
-                await guard(client, arguments)
+                await guard(client, arguments, guard_notes)
             except ToolError as exc:
                 _send({
                     "jsonrpc": "2.0",
@@ -2355,7 +2378,6 @@ async def _handle_message(
                 return
 
         # Pass through to the underlying Studio MCP.
-        _RELAY_GUARD_NOTES.clear()
         try:
             result = await client.request("tools/call", params)
         except Exception as exc:  # noqa: BLE001 - classified below
@@ -2375,9 +2397,9 @@ async def _handle_message(
         # JSON-RPC peer, and the note was the casualty - a client that stops at
         # the first response gets the answer with no "we could not check" beside
         # it, which is the whole reason the note exists.
-        if _RELAY_GUARD_NOTES:
+        if guard_notes:
             result = dict(result or {})
-            result["proxy_note"] = list(_RELAY_GUARD_NOTES)
+            result["proxy_note"] = list(guard_notes)
         _send(
             {"jsonrpc": "2.0", "id": message["id"], "result": result}
         )

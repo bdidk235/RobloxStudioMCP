@@ -50,7 +50,7 @@ window.CATALOG = [
         ret: "{passed, console_lines, errors}." },
       { n: "extended_playtest_report", o: "ext",
         d: "Same play run as extended_run_tests, as a verdict report: pass/flaky/fail/blocked/timeout, verdict_reason, per-attempt outcomes, config, signals, failures, limitations. Console/protocol evidence only, not gameplay proof.",
-        req: [], opt: ["attempts", "test_paths", "wait_seconds", "timeout_seconds", "studio_id"],
+        req: [], opt: ["attempts", "test_paths", "targets", "wait_seconds", "timeout_seconds", "studio_id"],
         ret: "{schema, verdict, verdict_reason, summary, config, place, timestamps, attempts[], signals, failures, limitations}." },
       { n: "extended_execute_luau_from_file", o: "ext",
         d: "execute_luau with code read from a .luau/.lua file on disk — for long version-controlled scripts.",

@@ -233,6 +233,9 @@
             "type": "array",
             "items_type": "string"
           },
+          "targets": {
+            "type": "string"
+          },
           "wait_seconds": {
             "type": "number",
             "has_default": true

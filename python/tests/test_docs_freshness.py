@@ -334,5 +334,35 @@ class TestAgentsMdIsInsideItsWordCeiling(unittest.TestCase):
         )
 
 
+class TestExtendedToolCountsMatchContract(unittest.TestCase):
+    """The human docs must not quote a stale extended-tool count."""
+
+    def setUp(self):
+        import json
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        self.count = contract["tool_count"]
+
+    def _quoted(self, relative, pattern):
+        text = (REPO / relative).read_text(encoding="utf-8")
+        match = re.search(pattern, text)
+        self.assertIsNotNone(match, f"no extended-tool count in {relative}")
+        return int(match.group(1))
+
+    def test_docs_quote_the_contract_count(self):
+        cases = (
+            ("AGENTS.md", r"adds \*\*(\d+)\*\* tools"),
+            ("README.md", r"with the (\d+) extended tools"),
+            ("docs/content.js", r"Full tool catalog - (\d+) extended"),
+        )
+        for relative, pattern in cases:
+            with self.subTest(file=relative):
+                self.assertEqual(
+                    self._quoted(relative, pattern),
+                    self.count,
+                    f"{relative} quotes a stale extended-tool count; "
+                    "contract/tools.json is the generated truth",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

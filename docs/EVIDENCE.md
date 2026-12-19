@@ -3813,3 +3813,43 @@ argument construction, log parsing, row matching, launch response and tool
 validation only. **Settles against:** one live headless launch on an updated
 build (place_path, place_id and no-place variants), and a check that mesh
 \`headless\`/row fields match the announcement.
+
+### Design-quirk cleanup from multi-model review (2026-12-20)
+
+Three read-only subagent reviews (DeepSeek V4.1 Flash Free, Hy4 Flash Free, SubQ
+Savant 1.4 Free) found high-confidence contract/reality mismatches and some
+latent traps. Fixed here:
+
+- **Docs vs contract count:** AGENTS/README/docs content now quote 18 extended
+  tools (contract truth); `test_docs_freshness.py` now asserts those counts equal
+  `contract/tools.json`. `AGENTS.md` lists `extended_playtest_report`.
+- **`extended_playtest_report` schema/handler mismatch:** added `targets` to the
+  schema (recorded in `config.targets`); removed unused `project`/`agent` args and
+  the handler's unreachable `project` forward.
+- **`extended_wait_for` falsy default:** `timeout_seconds` missing/None still
+  defaults to 30.0; explicit `0`, negative, bool, or non-number now raises
+  `INVALID_ARGUMENT` instead of silently becoming 30s.
+- **`extended_list_studios` dead `studio_id`:** handler no longer reads an
+  undeclared `studio_id`; schema stays `refresh`/`resolve`.
+- **`extended_manage_instance` action default:** handler now requires `action`
+  (`_require_str`) matching the schema; missing/empty action raises
+  `INVALID_ARGUMENT` instead of silently listing.
+- **Stale error-payload comment:** docstring now says the stable code lives at
+  `data.code`; JSON-RPC `error.code` stays `-32000`.
+- **`launch_uri` misleading success field:** response now reports
+  `dispatched: true, attached: false` (no `opened: true`) because only the URI was
+  handed to the OS handler; tests and RUNBOOK updated. Correction to the
+  2026-12-17 note above: the field then was `opened: true`, which overstated
+  attachment.
+- **Module-global relay notes:** `_RELAY_GUARD_NOTES` removed; dispatch allocates a
+  per-request `guard_notes` list, passes it to the relayed-tool guard, and attaches
+  `proxy_note` from it. No cross-request leakage if dispatch becomes concurrent.
+
+Left intentionally (documented traps): extended unknown-arg rejection is exempt
+for relayed upstream tools; `extended_capture` is not marked read-only; nested
+camelCase aliases in update/search payloads; session-scoped identity; singleton
+`RobloxStudio.connect()` reuse; `stop` console-token authority.
+
+**Settles against:** missing `action` listing studios, `timeout_seconds: 0`
+waiting 30s, `targets` rejected by `extended_playtest_report`, `_RELAY_GUARD_NOTES`
+returning, and docs quoting a count other than contract/tools.json.
