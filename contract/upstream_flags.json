@@ -1,9 +1,9 @@
 {
   "_comment": "The upstream build-flag surface: what Studio records as this build's flag defaults, for flags whose name mentions assistant or mcp. Trust label: upstream_defaults - Roblox Studio's, not this repo's, and not relayed through the proxy. Source is StudioAppSettings.json, never the local override file ClientAppSettings.json. Values are typed from the flag-name prefix; the settings file stores them all as strings. Two limits: a flag here does not name the tool it gates (only observable by flipping it and diffing tools/list), and the settings file is what Studio records rather than every flag the client reads, so absence is not proof a flag does not exist. Generated file; do not hand-edit. Refresh with `python contract/build_upstream_flags.py --live`.",
   "trust": "upstream_defaults",
-  "captured": "2026-12-19",
+  "captured": "2026-12-20",
   "source": "StudioAppSettings.json (build flag defaults, rewritten by Studio on each start); ClientAppSettings.json is the local override file and is not read",
-  "source_modified": "2026-12-18T23:16:34+00:00",
+  "source_modified": "2026-12-20T12:54:47+00:00",
   "source_total": 29915,
   "scope": "flags whose name mentions assistant or mcp (case-insensitive)",
   "flag_count": 454,

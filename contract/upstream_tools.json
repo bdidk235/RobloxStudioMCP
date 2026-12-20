@@ -1,7 +1,7 @@
 {
   "_comment": "The upstream (relayed) tool surface, captured from a live tools/list through the StudioMCP proxy. Trust label: proxied_upstream - owned by Roblox Studio, not this repo, so it is graded, not asserted byte-for-byte. Refresh after a Studio update with `python contract/build_upstream.py --live` (writes this file and contract/upstream_live_dump.json together), and check any time with `python -m roblox_studio_mcp.doctor` - step 4 grades this file against the live list. Generated file; do not hand-edit.",
   "trust": "proxied_upstream",
-  "captured": "2026-12-19",
+  "captured": "2026-12-20",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
   "overrides": "absent",
   "profile": "default",
@@ -184,8 +184,7 @@
           "enum": [
             "Edit",
             "Client",
-            "Server",
-            "Standalone"
+            "Server"
           ]
         },
         "studio_id": {
@@ -1160,8 +1159,7 @@
           "enum": [
             "Edit",
             "Client",
-            "Server",
-            "Standalone"
+            "Server"
           ]
         },
         "head_limit": {

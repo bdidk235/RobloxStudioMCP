@@ -1,5 +1,5 @@
 {
-  "captured": "2026-12-19",
+  "captured": "2026-12-20",
   "source": "live tools/list through the StudioMCP proxy (cmd.exe /c \"cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat\")",
   "overrides": "absent",
   "proxy_version": "StudioMCP 1.0.0 (371eb88)",
@@ -80,8 +80,7 @@
             "enum": [
               "Edit",
               "Client",
-              "Server",
-              "Standalone"
+              "Server"
             ],
             "type": "string"
           },
@@ -660,8 +659,7 @@
             "enum": [
               "Edit",
               "Client",
-              "Server",
-              "Standalone"
+              "Server"
             ],
             "type": "string"
           },

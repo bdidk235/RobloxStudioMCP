@@ -1,8 +1,8 @@
 {
-  "captured": "2026-12-19",
+  "captured": "2026-12-20",
   "source": "StudioAppSettings.json",
   "source_path": "%LOCALAPPDATA%\\Roblox\\ClientSettings\\StudioAppSettings.json",
-  "source_modified": "2026-12-18T23:16:34+00:00",
+  "source_modified": "2026-12-20T12:54:47+00:00",
   "source_total": 29915,
   "scope": "flags whose name mentions assistant or mcp (case-insensitive)",
   "values": {
