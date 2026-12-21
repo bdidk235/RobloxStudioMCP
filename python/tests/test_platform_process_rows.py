@@ -96,9 +96,7 @@ class TheFallback(unittest.TestCase):
 
 class PowershellJsonParsing(unittest.TestCase):
     def test_accepts_scalar_json(self):
-        with mock.patch.object(platform, "_powershell", return_value="noise
-12345
-"):
+        with mock.patch.object(platform, "_powershell", return_value="noise\n12345\n"):
             self.assertEqual(platform._powershell_json("ignored"), 12345)
 
     def test_prefers_first_valid_object_even_when_value_contains_bracket(self):

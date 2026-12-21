@@ -47,6 +47,7 @@ this runs against the Server data model.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, Literal, Optional, TypedDict, Union
 
 from ..roblox import RobloxStudio
@@ -150,8 +151,37 @@ return "unknown-op"
 _RegistryOp = Literal["set", "remove", "clear", "list"]
 
 
-def _json(value: str) -> str:
-    return json.dumps(value)
+def _lua_string(value: str) -> str:
+    """Encode a Python string as a Luau string literal.
+
+    Uses JSON escaping for common cases, then converts JSON backslash-uXXXX escapes
+    (invalid in Luau) to Luau's braced backslash-u{XXXX} form. Surrogate pairs are
+    combined into a single codepoint.
+    """
+    raw = json.dumps(value, ensure_ascii=False)
+    out: List[str] = []
+    i = 0
+    while i < len(raw):
+        if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] == "u":
+            hex4 = raw[i + 2:i + 6]
+            if len(hex4) == 4 and all(c in "0123456789abcdefABCDEF" for c in hex4):
+                cp = int(hex4, 16)
+                # Combine UTF-16 surrogate pair.
+                if 0xD800 <= cp <= 0xDBFF and raw[i + 6:i + 8] == "\\u":
+                    low = raw[i + 8:i + 12]
+                    if len(low) == 4 and all(c in "0123456789abcdefABCDEF" for c in low):
+                        cp2 = int(low, 16)
+                        if 0xDC00 <= cp2 <= 0xDFFF:
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (cp2 - 0xDC00)
+                            out.append("\\u{%X}" % cp)
+                            i += 12
+                            continue
+                out.append("\\u{%X}" % cp)
+                i += 6
+                continue
+        out.append(raw[i])
+        i += 1
+    return "".join(out)
 
 
 async def _register(studio: RobloxStudio, op: _RegistryOp, path: Optional[str],
@@ -159,13 +189,18 @@ async def _register(studio: RobloxStudio, op: _RegistryOp, path: Optional[str],
     if op in ("set", "remove"):
         if not isinstance(line, int) or isinstance(line, bool) or line < 1:
             raise ToolError(INVALID_ARGUMENT, f"line must be an integer >= 1, got {line!r}.")
-    code = (
-        _REGISTER_LUAU
-        .replace("%(OP)s", _json(op))
-        .replace("%(PATH)s", _json(path or ""))
-        .replace("%(LINE)s", str(int(line or 0)))
-        .replace("%(EXPR)s", _json(expr or ""))
-    )
+    replacements = {
+        "%(OP)s": _lua_string(op),
+        "%(PATH)s": _lua_string(path or ""),
+        "%(LINE)s": str(int(line or 0)),
+        "%(EXPR)s": _lua_string(expr or ""),
+    }
+    # Single-pass substitution: a replacement value containing another token
+    # must not be substituted again (H-11 chained-replace injection).
+    token_re = re.compile("|".join(re.escape(t) for t in replacements))
+    code = token_re.sub(lambda m: replacements[m.group(0)], _REGISTER_LUAU)
+    # Single-pass replacement prevents re-substitution of user data; user
+    # strings may legitimately contain token-like text.
     result: CallToolResult = await studio.call(
         "execute_luau", {"code": code, "datamodel_type": "Server"}
     )

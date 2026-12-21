@@ -180,10 +180,15 @@ def _span_for_line_run(source: str, query_lines: List[str]) -> List[Tuple[int, i
     for line in src_lines[:-1]:
         offsets.append(offsets[-1] + len(line) + 1)
     spans: List[Tuple[int, int]] = []
-    for start in range(len(src_lines) - count + 1):
+    start = 0
+    limit = len(src_lines) - count + 1
+    while start < limit:
         if all(src_lines[start + k].rstrip() == wanted[k] for k in range(count)):
             last = start + count - 1
             spans.append((offsets[start], offsets[last] + len(src_lines[last])))
+            start += count  # non-overlapping, same as _all_spans
+        else:
+            start += 1
     return spans
 
 

@@ -405,46 +405,58 @@ async def capture_png(
     # directory inside the root gets INVALID_ARGUMENT (write-target problem),
     # while an outside-root path is refused as CAPABILITY_DENIED without probing it.
     if save_path:
+        from .extensions import ALLOW_OUTSIDE_ENV_VAR, FILE_ROOT_ENV_VAR, MAX_FILE_BYTES, confinement_allows_outside, file_root
         raw = Path(save_path).expanduser()
         if not raw.is_absolute():
             raw = (Path(os.getcwd()) / raw)
         try:
             resolved = raw.resolve()
-        except OSError as exc:
+        except (OSError, RuntimeError) as exc:
             raise ToolError(
-                CAPABILITY_DENIED,
+                INVALID_ARGUMENT,
                 f"file_path could not be resolved: {describe(save_path)}. {_CAPTURE_OK_RECOVERY}",
                 path=save_path,
                 errno=_errno_name(exc),
             ) from None
-        # confinement check (same policy as _confined, but don't require file-ness)
-        root_env = os.environ.get("ROBLOX_STUDIO_MCP_FILE_ROOT", "").strip() or os.getcwd()
-        root = Path(root_env).expanduser()
-        if not root.is_absolute():
-            root = (Path(os.getcwd()) / root)
-        root = root.resolve()
-        try:
-            resolved.relative_to(root)
-        except ValueError:
-            raise ToolError(
-                CAPABILITY_DENIED,
-                f"save_path is outside the working directory: "
-                f"{describe(save_path)}. Pass a save_path inside the "
-                f"working directory, or omit save_path to get png_base64 "
-                f"in the result.",
-                path=str(resolved),
-                root=str(root),
-            ) from None
+        root = file_root()
+        if not confinement_allows_outside():
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                raise ToolError(
+                    CAPABILITY_DENIED,
+                    f"save_path is outside the file root. {describe(save_path)} "
+                    f"resolves to {describe(str(resolved))}, which is outside "
+                    f"{describe(str(root))}. Pass a path inside the root; only the "
+                    f"server operator can widen it ({FILE_ROOT_ENV_VAR}) or lift "
+                    f"confinement ({ALLOW_OUTSIDE_ENV_VAR}=1).",
+                    path=str(resolved),
+                    root=str(root),
+                ) from None
         save_path = str(resolved)
         try:
-            if Path(save_path).is_dir():
-                raise ToolError(
-                    "INVALID_ARGUMENT",
-                    f"save_path names a directory, not a file: {describe(save_path)}. "
-                    f"Pass a file path whose parent directory exists. {_CAPTURE_OK_RECOVERY}",
-                    save_path=save_path,
-                    recovery=_CAPTURE_OK_RECOVERY,
-                )
+            is_dir = Path(save_path).is_dir()
+        except OSError:
+            is_dir = False
+        if is_dir:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"save_path names a directory, not a file: {describe(save_path)}. "
+                f"Pass a file path whose parent directory exists. {_CAPTURE_OK_RECOVERY}",
+                save_path=save_path,
+                recovery=_CAPTURE_OK_RECOVERY,
+            )
+        try:
+            if Path(save_path).exists() and Path(save_path).is_file():
+                size = Path(save_path).stat().st_size
+                if size > MAX_FILE_BYTES:
+                    raise ToolError(
+                        "SIZE_LIMIT",
+                        f"file is {size:,} bytes, over the {MAX_FILE_BYTES:,}-byte limit for this tool.",
+                        size=size,
+                        limit=MAX_FILE_BYTES,
+                        recovery=_CAPTURE_OK_RECOVERY,
+                    )
         except OSError:
             # Let the actual write report unwritable/unreadable destination state.
             pass

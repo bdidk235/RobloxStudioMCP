@@ -50,10 +50,39 @@ class TestHeaderParsing(unittest.IsolatedAsyncioTestCase):
 class TestSetBreakpoint(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_a_non_positive_line(self):
         studio = FakeStudio()
-        for bad in (0, -1):
+        for bad in (0, -1, 1.5, "1", True, None):
             with self.assertRaises(ToolError) as caught:
                 await set_breakpoint(studio, "BpTest", bad)
             self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    async def test_remove_rejects_bad_line(self):
+        from roblox_studio_mcp.extended.breakpoints import remove_breakpoint
+        studio = FakeStudio()
+        with self.assertRaises(ToolError) as caught:
+            await remove_breakpoint(studio, "BpTest", 0)
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    async def test_template_substitution_is_single_pass_and_lua_safe(self):
+        # H-11: path containing placeholder tokens must not be re-substituted,
+        # and non-ASCII/control chars must not produce Luau-invalid \uXXXX escapes.
+        studio = FakeStudio("ok")
+        await set_breakpoint(studio, "A%(EXPR)sB", 5, log_expression='error("x")')
+        code = studio.sent[0]["code"]
+        # The path token was substituted once; the injected EXPR value must not appear as code.
+        self.assertIn('"A%(EXPR)sB"', code)
+        # No JSON-style \uXXXX escapes should remain (Luau requires \u{XXXX}).
+        import re
+        self.assertIsNone(re.search(r"\\u[0-9a-fA-F]{4}", code))
+
+    async def test_non_ascii_and_control_chars_are_lua_escaped(self):
+        studio = FakeStudio("ok")
+        await set_breakpoint(studio, "Nâmé", 1, log_expression='error("héllo\x01")')
+        code = studio.sent[0]["code"]
+        # No raw JSON \uXXXX escapes.
+        import re
+        self.assertIsNone(re.search(r"\\u[0-9a-fA-F]{4}", code))
+        # Control char should be encoded as Luau brace escape.
+        self.assertIn("\\u{1}", code)
 
     async def test_defaults_to_a_failing_expression(self):
         # A successful log injection is invisible through the console, so the

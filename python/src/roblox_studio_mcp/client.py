@@ -175,6 +175,7 @@ class MCPClient:
         #: Called with (request_id, progress_dict) for each progress notification.
         self.on_progress: Optional[Callable[[int, Dict[str, Any]], None]] = None
         self._send_lock = asyncio.Lock()
+        self._connect_lock = asyncio.Lock()
         self._stdout_buf = bytearray()
         self._stderr_buf = bytearray()
         self._next_id = 0
@@ -192,8 +193,6 @@ class MCPClient:
         """Spawn the server process and perform the initialize handshake."""
         if self._proc is not None:
             return self
-        if not hasattr(self, "_connect_lock"):
-            self._connect_lock = asyncio.Lock()
         async with self._connect_lock:
             if self._proc is not None:
                 return self

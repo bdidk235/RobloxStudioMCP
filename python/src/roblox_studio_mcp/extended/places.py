@@ -244,6 +244,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def _http_get(
     url: str, *, cookie: Optional[str], timeout: float
 ) -> Tuple[int, bytes]:
+    if not _is_roblox_host(url):
+        raise PlaceDownloadError(
+            CAPABILITY_DENIED,
+            "refused non-Roblox or insecure URL: %s" % url,
+        )
     headers = {"User-Agent": "RobloxStudioMCP"}
     if cookie:
         headers["Cookie"] = ".ROBLOSECURITY=" + cookie
@@ -266,7 +271,7 @@ def _http_get(
                 next_url = urllib.parse.urljoin(current, location)
                 if not _is_roblox_host(next_url):
                     raise PlaceDownloadError(
-                        UNKNOWN,
+                        CAPABILITY_DENIED,
                         "refused redirect to non-Roblox or insecure URL: %s" % next_url,
                     )
                 # Never carry cookie across hosts.

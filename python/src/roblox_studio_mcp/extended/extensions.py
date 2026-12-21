@@ -686,14 +686,16 @@ async def watch_output(
 
 
 _ERROR_HINTS = ("error", "failed", "fail", "stack trace", "exception")
-_ZERO_COUNT_RE = __import__("re").compile(r"\b0\s+(?:errors?|fail(?:ed|ures?)?|warnings?)\b", __import__("re").IGNORECASE)
-_NONZERO_COUNT_RE = __import__("re").compile(r"\b([1-9]\d*)\s+(?:errors?|fail(?:ed|ures?)?)\b", __import__("re").IGNORECASE)
+_ZERO_ERROR_COUNT_RE = re.compile(r"\b0\s+(?:errors?|fail(?:ed|ures?)?)\b", re.IGNORECASE)
+_NONZERO_ERROR_COUNT_RE = re.compile(r"\b([1-9]\d*)\s+(?:errors?|fail(?:ed|ures?)?)\b", re.IGNORECASE)
+_ZERO_WARNING_COUNT_RE = re.compile(r"\b0\s+warnings?\b", re.IGNORECASE)
+_NONZERO_WARNING_COUNT_RE = re.compile(r"\b([1-9]\d*)\s+warnings?\b", re.IGNORECASE)
 
 
 def _is_error_line(line: str) -> bool:
     lowered = line.lower()
     # Ignore benign "0 errors" / "0 failed" summaries, but not "0 errors, 10 failed".
-    if _ZERO_COUNT_RE.search(lowered) and not _NONZERO_COUNT_RE.search(lowered):
+    if _ZERO_ERROR_COUNT_RE.search(lowered) and not _NONZERO_ERROR_COUNT_RE.search(lowered):
         return False
     return any(hint in lowered for hint in _ERROR_HINTS)
 
@@ -800,10 +802,11 @@ _PATH_TOKEN_RE = re.compile(r"\bg(?:ame)?\.[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+")
 
 def _is_warning_line(line: str) -> bool:
     lowered = line.lower()
-    if _ZERO_COUNT_RE.search(lowered):
-        # only suppress if there is no nonzero warning count; reuse count regex for errors/fails, add warning count check
-        import re as _re
-        if not _re.search(r"([1-9]\d*)\s+(?:warnings?)", lowered):
+    # Ignore "0 warnings" summaries, but not "0 errors, 2 warnings".
+    if _ZERO_WARNING_COUNT_RE.search(lowered) and not _NONZERO_WARNING_COUNT_RE.search(lowered):
+        # A line can still be a real warning (not a count summary); only suppress
+        # when it reads like a summary count and has no nonzero warning count.
+        if re.search(r"\b\d+\s+warnings?\b", lowered):
             return False
     return any(hint in lowered for hint in _WARNING_HINTS)
 
@@ -964,6 +967,7 @@ async def playtest_report(
                     studio,
                     test_paths=list(test_paths) if test_paths else None,
                     wait_seconds=wait_seconds,
+                    max_lines=500,
                 )
             )
             if timeout_seconds is not None:
