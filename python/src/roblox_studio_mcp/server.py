@@ -67,15 +67,29 @@ async def _relay_loop(client: MCPClient) -> None:
             message = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if not isinstance(message, dict):
+            # JSON-RPC requests are objects; ignore non-object noise rather than
+            # crashing the relay.
+            continue
         await _handle_message(client, message)
 
 
 async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
-    if "method" not in message:
+    if not isinstance(message, dict) or "method" not in message:
         return  # not a request/notification; ignore
 
     method = message.get("method")
     has_id = "id" in message
+    if not isinstance(method, str):
+        if has_id:
+            _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32600, "message": "Invalid Request: method must be a string"},
+                }
+            )
+        return
 
     if method == "initialize":
         if has_id:
@@ -102,6 +116,10 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
 
     if method == "tools/list":
         params = message.get("params") or {}
+        if not isinstance(params, dict):
+            if has_id:
+                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+            return
         try:
             result = await client.request(method, params)
         except Exception as exc:  # noqa: BLE001 - surface as a JSON-RPC error
@@ -120,16 +138,29 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
             if disabled and isinstance(result, dict) and isinstance(result.get("tools"), list):
                 result = {
                     **result,
-                    "tools": [t for t in result["tools"] if t.get("name") not in disabled],
+                    "tools": [t for t in result["tools"] if isinstance(t, dict) and t.get("name") not in disabled],
                 }
             _send({"jsonrpc": "2.0", "id": message["id"], "result": result})
         return
 
     if method == "tools/call":
         params = message.get("params") or {}
-        name = params.get("name") if isinstance(params, dict) else None
+        if not isinstance(params, dict):
+            if has_id:
+                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+            return
+        name = params.get("name")
+        if not isinstance(name, str):
+            if has_id:
+                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: tool name must be a string"}})
+            return
+        arguments = params.get("arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            if has_id:
+                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: arguments must be an object"}})
+            return
         disabled = getattr(client, "disabled_tools", set()) or set()
-        if name in disabled:
+        if isinstance(disabled, (set, frozenset)) and name in disabled:
             if has_id:
                 _send(
                     {
@@ -166,12 +197,15 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
 
 
 def _send(message: Dict[str, Any]) -> None:
-    sys.stdout.buffer.write(
-        (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
-            "utf-8"
+    try:
+        sys.stdout.buffer.write(
+            (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            )
         )
-    )
-    sys.stdout.buffer.flush()
+        sys.stdout.buffer.flush()
+    except BrokenPipeError:
+        return
 
 
 def main() -> None:

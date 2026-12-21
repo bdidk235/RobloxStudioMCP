@@ -149,12 +149,19 @@ def _normalize_edit(edit: EditInput, index: int) -> Tuple[str, str, bool]:
 
 
 def _all_spans(source: str, needle: str) -> List[Tuple[int, int]]:
-    """Every ``(start, end)`` where ``needle`` appears, overlaps included."""
+    """Every ``(start, end)`` where ``needle`` appears, non-overlapping.
+
+    Non-overlapping matches match Python's replacement semantics and avoid
+    corrupting previously-inserted text when applying spans in reverse.
+    """
     spans: List[Tuple[int, int]] = []
+    if not needle:
+        return spans
     start = source.find(needle)
     while start != -1:
-        spans.append((start, start + len(needle)))
-        start = source.find(needle, start + 1)
+        end = start + len(needle)
+        spans.append((start, end))
+        start = source.find(needle, end)
     return spans
 
 

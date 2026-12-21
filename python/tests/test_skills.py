@@ -82,7 +82,8 @@ def _package_data_globs() -> Optional[List[str]]:
     skips where the packaging is least exercised is worse than none. The regex is
     narrow on purpose: it finds this model's own array and nothing else.
     """
-    text = open(_PYPROJECT, "r", encoding="utf-8").read()
+    with open(_PYPROJECT, "r", encoding="utf-8") as handle:
+        text = handle.read()
     parts = text.split("[tool.setuptools.package-data]", 1)
     if len(parts) != 2:
         return None

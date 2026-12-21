@@ -680,15 +680,18 @@ def _powershell(script: str, timeout: float = 30.0) -> str:
 
 def _powershell_json(script: str, timeout: float = 30.0) -> Any:
     raw = _powershell(f"$ProgressPreference='SilentlyContinue'; {script}", timeout)
-    start = raw.find("[")
-    if start < 0:
-        start = raw.find("{")
-    if start < 0:
-        return None
-    try:
-        return json.loads(raw[start:])
-    except json.JSONDecodeError:
-        return None
+    decoder = json.JSONDecoder()
+    # Scan for the first valid JSON value. Don't prefer '[' over '{': an object
+    # may contain '[' inside a string value. Also accept scalars (e.g. lone PID).
+    for i, ch in enumerate(raw):
+        if ch not in '[{"-0123456789tfn':
+            continue
+        try:
+            value, _end = decoder.raw_decode(raw[i:])
+            return value
+        except json.JSONDecodeError:
+            continue
+    return None
 
 
 #: ``ps -axo pid=,lstart=,command=`` gives a fixed-width start time, so the pid and
@@ -1012,159 +1015,6 @@ def process_rows() -> List[Dict[str, Any]]:
     return out
 
 
-def _pid_alive_windows(pid: int) -> bool:
-    data = _powershell_json(
-        "Get-CimInstance Win32_Process -Filter \"ProcessId=%d\" | "
-        "Select-Object ProcessId | ConvertTo-Json -Compress" % int(pid)
-    )
-    if data is None:
-        return False
-    rows = data if isinstance(data, list) else [data]
-    return any(int(r.get("ProcessId", 0) or 0) == int(pid) for r in rows)
-
-
-#: ``GetExtendedTcpTable`` table class: owner PID for every TCP row. The value
-#: the native mesh-holder read uses; see :func:`_mesh_holders_native`.
-TCP_TABLE_OWNER_PID_ALL = 5
-
-#: ``MIB_TCP_STATE_ESTAB`` - the only state that means "this pid holds the
-#: connection" rather than "a socket exists".
-MIB_TCP_STATE_ESTAB = 5
-
-
-def _mesh_holders_native(port: int) -> Optional[Set[int]]:
-    """PIDs with an ESTABLISHED connection to `port`, read from the kernel.
-
-    **Why this exists: `Get-NetTCPConnection` costs 27 s here.**
-    Measured 2026-10-09 on Windows Python 3.12, same machine, same moment, same
-    seven pids returned by both paths:
-
-    | method | per call | rows read |
-    |---|---|---|
-    | this one, `iphlpapi!GetExtendedTcpTable` | **31 ms** (v4 only), **89 ms** (v4+v6) | 4,469 v4 |
-    | `Get-NetTCPConnection` through PowerShell | **27.0 s** | same table |
-
-    About **300x**, and the reason is not the query - both reach the same kernel
-    table. It is that PowerShell materialises every row as a .NET
-    `NetTCPConnection` object and then pushes each one through a `Where-Object`
-    scriptblock, re-parsed per row: the table held 4,469 rows at the time it was
-    last measured and has been seen at 14,948, so that is thousands of object
-    allocations plus thousands of scriptblock invocations, to answer a question
-    about one port.
-
-    **The native figure is not a constant, and an earlier version of this
-    docstring said 14.5 ms.** It does not hold: re-measured, the same call is
-    31 ms for IPv4 and 89 ms with both families, and the difference is the table
-    size, which tracks how many connections the machine has open. So this is a
-    300x improvement with a *variable* absolute cost, not a fixed 14.5 ms - and
-    anyone quoting a single number should quote the range.
-
-    **`argtypes` is not optional here, and omitting it fails silently.** The
-    first version of this function left `argtypes` undeclared; ctypes guessed
-    the pointer parameter, the call returned success, and the buffer read back
-    as a plausible **one-row** table with a plausible pid - no exception, no
-    non-zero return. That wrong answer only surfaced because it was diffed
-    against the PowerShell answer. Declare the prototype, or do not write this
-    function.
-
-    Ports come back in **network byte order**, so the comparison is against
-    `socket.htons(port)`, not `port`. Getting that wrong yields zero matches
-    rather than wrong ones, which makes it the harmless half of the trap.
-
-    `None` means "not available" - not Windows, or the call failed - and the
-    caller falls back to the shell query. A missing native path degrades to the
-    one that works, which is slower and correct, rather than to an error.
-    """
-    if not is_windows():
-        return None
-    try:
-        import ctypes
-        import socket
-
-        # `windll` is Windows-only in pyright's stubs, so it is reached through
-        # getattr rather than attribute access - the same pattern as the reaper
-        # in `roblox.py`. It is guaranteed to exist here: the `is_windows()` gate
-        # above already ran. Returning None on absence keeps the fallback
-        # honest rather than guessing.
-        windll = getattr(ctypes, "windll", None)
-        if windll is None:
-            return None
-        iphlpapi = windll.iphlpapi
-        iphlpapi.GetExtendedTcpTable.restype = ctypes.c_ulong
-        iphlpapi.GetExtendedTcpTable.argtypes = [
-            ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong),
-            ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
-        ]
-
-        class _RowV4(ctypes.Structure):
-            _fields_ = [
-                ("dwState", ctypes.c_ulong),
-                ("dwLocalAddr", ctypes.c_ulong),
-                ("dwLocalPort", ctypes.c_ulong),
-                ("dwRemoteAddr", ctypes.c_ulong),
-                ("dwRemotePort", ctypes.c_ulong),
-                ("dwOwningPid", ctypes.c_ulong),
-            ]
-
-        class _RowV6(ctypes.Structure):
-            # NOT the v4 order. In v6 the two 16-byte addresses and their scope
-            # ids come first, and state and ports come after them. Swapping the
-            # two layouts reads ports out of address bytes - plausible numbers,
-            # wrong answer, no error.
-            _fields_ = [
-                ("ucLocalAddr", ctypes.c_ubyte * 16),
-                ("dwLocalScopeId", ctypes.c_ulong),
-                ("ucRemoteAddr", ctypes.c_ubyte * 16),
-                ("dwRemoteScopeId", ctypes.c_ulong),
-                ("dwState", ctypes.c_ulong),
-                ("dwLocalPort", ctypes.c_ulong),
-                ("dwRemotePort", ctypes.c_ulong),
-                ("dwOwningPid", ctypes.c_ulong),
-            ]
-
-        row_size = {2: ctypes.sizeof(_RowV4), 23: ctypes.sizeof(_RowV6)}
-        want = socket.htons(port)
-        found: Set[int] = set()
-
-        for af in (2, 23):
-            # One sizing call, then one real call. The buffer is sized by the
-            # kernel, so there is no retry loop to get wrong.
-            size = ctypes.c_ulong(0)
-            iphlpapi.GetExtendedTcpTable(
-                None, ctypes.byref(size), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if not size.value:
-                continue
-            buf = ctypes.create_string_buffer(size.value)
-            used = ctypes.c_ulong(size.value)
-            rc = iphlpapi.GetExtendedTcpTable(
-                buf, ctypes.byref(used), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if rc != 0:
-                continue
-            # `dwNumEntries` is a bare DWORD ahead of the rows, and the struct's
-            # array is declared size 1 only so the type exists. Rows are read by
-            # offset from the buffer rather than through the struct array, so
-            # reading past a declared length cannot happen.
-            head = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ulong)).contents.value
-            for index in range(head):
-                base = 4 + index * row_size[af]
-                row = (
-                    _RowV4.from_buffer_copy(buf, base)
-                    if af == 2
-                    else _RowV6.from_buffer_copy(buf, base)
-                )
-                if row.dwState != MIB_TCP_STATE_ESTAB:
-                    continue
-                if row.dwRemotePort != want:
-                    continue
-                if row.dwOwningPid:
-                    found.add(int(row.dwOwningPid))
-        return found
-    except Exception:  # noqa: BLE001 - a missing native path is not an error
-        return None
-
-
 def attached_pids(studio_pids: Optional[List[int]] = None) -> List[int]:
     """Pids holding an established connection to the mesh on :data:`MESH_PORT`.
 
@@ -1232,6 +1082,16 @@ def _mesh_holders_shell(port: int) -> Set[int]:
     return holders
 
 
+def _pid_alive_windows(pid: int) -> bool:
+    data = _powershell_json(
+        "Get-CimInstance Win32_Process -Filter \"ProcessId=%d\" | "
+        "Select-Object ProcessId | ConvertTo-Json -Compress" % int(pid)
+    )
+    if data is None:
+        return False
+    rows = data if isinstance(data, list) else [data]
+    return any(int(r.get("ProcessId", 0) or 0) == int(pid) for r in rows)
+
 def pid_alive(pid: int) -> bool:
     """Whether a pid is still running.
 
@@ -1248,3 +1108,64 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+#: ``GetExtendedTcpTable`` table class: owner PID for every TCP row. The value
+#: the native mesh-holder read uses; see :func:`_mesh_holders_native`.
+TCP_TABLE_OWNER_PID_ALL = 5
+
+#: ``MIB_TCP_STATE_ESTAB`` - the only state that means "this pid holds the
+#: connection" rather than "a socket exists".
+MIB_TCP_STATE_ESTAB = 5
+
+
+def _mesh_holders_native(port: int) -> Optional[Set[int]]:
+    """PIDs with an ESTABLISHED connection to `port`, read from the kernel.
+
+    **Why this exists: `Get-NetTCPConnection` costs 27 s here.**
+    Measured 2026-10-09 on Windows Python 3.12, same machine, same moment, same
+    seven pids returned by both paths:
+
+    | method | per call | rows read |
+    |---|---|---|
+    | this one, `iphlpapi!GetExtendedTcpTable` | **31 ms** (v4 only), **89 ms** (v4+v6) | 4,469 v4 |
+    | `Get-NetTCPConnection` through PowerShell | **27.0 s** | same table |
+
+    About **300x**, and the reason is not the query - both reach the same kernel
+    table. It is that PowerShell materialises every row as a .NET
+    `NetTCPConnection` object and then pushes each one through a `Where-Object`
+    scriptblock, re-parsed per row: the table held 4,469 rows at the time it was
+    last measured and has been seen at 14,948, so that is thousands of object
+    allocations plus thousands of scriptblock invocations, to answer a question
+    about one port.
+
+    **The native figure is not a constant, and an earlier version of this
+    docstring said 14.5 ms.** It does not hold: re-measured, the same call is
+    31 ms for IPv4 and 89 ms with both families, and the difference is the table
+    size, which tracks how many connections the machine has open. So this is a
+    300x improvement with a *variable* absolute cost, not a fixed 14.5 ms - and
+    anyone quoting a single number should quote the range.
+
+    **`argtypes` is not optional here, and omitting it fails silently.** The
+    first version of this function left `argtypes` undeclared; ctypes guessed
+    the pointer parameter, the call returned success, and the buffer read back
+    as a plausible **one-row** table with a plausible pid - no exception, no
+    non-zero return. That wrong answer only surfaced because it was diffed
+    against the PowerShell answer. Declare the prototype, or do not write this
+    function.
+
+    Ports come back in **network byte order**, so the comparison is against
+    `socket.htons(port)`, not `port`. Getting that wrong yields zero matches
+    rather than wrong ones, which makes it the harmless half of the trap.
+
+    `None` means "not available" - not Windows, or the call failed - and the
+    caller falls back to the shell query. A missing native path degrades to the
+    one that works, which is slower and correct, rather than to an error.
+    """
+    if not is_windows():
+        return None
+    try:
+        import ctypes
+        import socket
+
+        # `windll` is Windows-only in pyright's stubs, so it is reached through
+        # getattr rather than attribute access - the same pattern as the reaper
+        # in `roblox.py`. It is guaranteed to exist here: the `is_windows()` gate

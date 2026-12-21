@@ -23,7 +23,16 @@ import re
 import shutil
 import subprocess
 
-import pytest
+try:
+    import pytest
+except ModuleNotFoundError:  # pragma: no cover - stdlib unittest fallback
+    import unittest
+
+    class _PytestShim:
+        def skip(self, msg=""):
+            raise unittest.SkipTest(msg)
+
+    pytest = _PytestShim()
 
 WORKFLOW = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/studio-bundle-probe.yml"
 

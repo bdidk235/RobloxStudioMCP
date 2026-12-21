@@ -522,9 +522,11 @@ async def get_singleton(
 async def close_singleton() -> None:
     """Close and forget the shared connection created by :func:`get_singleton`."""
     global _singleton
-    if _singleton is not None:
-        await _singleton.close()
+    async with _get_lock():
+        singleton = _singleton
         _singleton = None
+    if singleton is not None:
+        await singleton.close()
 
 
 def _reap_singleton_child(client: "MCPClient") -> None:

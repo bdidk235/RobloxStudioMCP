@@ -400,7 +400,12 @@ async def _call_extended_write(
     arguments: Dict[str, Any],
 ) -> Dict[str, Any]:
     target_path: str = _require_str(arguments, "target_path")
-    content: str = arguments.get("content", "")
+    if "content" not in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "content is required. Pass an empty string (\"\" ) to blank a script.",
+        )
+    content = arguments["content"]
     if not isinstance(content, str):
         # Empty content is legal here - it blanks a script - so only the type
         # is checked, and the message says which type.
@@ -1767,9 +1772,11 @@ async def _call_capture(
     save_path: Optional[str] = arguments.get("save_path")
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
+    resolved = await studio.resolve_studio_id()
+    studio.set_studio_id(resolved)
     result = await capture_png(studio, save_path=save_path)
     # Echo the target so a caller never re-derives which Studio answered.
-    result["studio_id"] = studio_id or studio.studio_id
+    result["studio_id"] = resolved
     return {
         "content": [{"type": "text", "text": json.dumps(result, indent=2)}],
         "isError": False, "is_error": False,
@@ -1920,6 +1927,8 @@ async def _guard_screen_capture(
     them. Never pick one. Non-fatal notes append to the per-request ``notes``
     list supplied by dispatch (None for direct callers).
     """
+    if not isinstance(arguments, dict):
+        return
     if arguments.get("studio_id"):
         return
     studio = _RobloxStudio(client=client, studio_id=None)
@@ -2178,23 +2187,36 @@ def _disabled_tool_names(client: MCPClient) -> set:
 
 
 def _send(message: Dict[str, Any]) -> None:
-    sys.stdout.buffer.write(
-        (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
-            "utf-8"
+    try:
+        sys.stdout.buffer.write(
+            (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            )
         )
-    )
-    sys.stdout.buffer.flush()
+        sys.stdout.buffer.flush()
+    except BrokenPipeError:
+        return
 
 
 async def _handle_message(
     client: MCPClient, message: Dict[str, Any]
 ) -> None:
-    if "method" not in message:
+    if not isinstance(message, dict) or "method" not in message:
         return
 
     method = message.get("method")
     has_id = "id" in message
-    params = message.get("params") or {}
+    if not isinstance(method, str):
+        if has_id:
+            _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32600, "message": "Invalid Request: method must be a string"}})
+        return
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        if has_id:
+            _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+        return
 
     if method == "initialize":
         if has_id:
@@ -2290,7 +2312,27 @@ async def _handle_message(
         if not has_id:
             return
         name = (params or {}).get("name")
-        arguments = (params or {}).get("arguments") or {}
+        if not isinstance(name, str):
+            _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32602, "message": "Invalid params: tool name must be a string"},
+                }
+            )
+            return
+        arguments = (params or {}).get("arguments")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32602, "message": "Invalid params: arguments must be an object"},
+                }
+            )
+            return
 
         # Before any dispatch, extended or relayed. A disabled tool must not run
         # its handler at all, and putting the check here keeps it ahead of the

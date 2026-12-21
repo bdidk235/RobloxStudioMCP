@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -684,13 +685,15 @@ async def watch_output(
     return await watch_state.poll(studio)
 
 
-_ERROR_HINTS = ("error", "failed", "stack trace", "exception")
+_ERROR_HINTS = ("error", "failed", "fail", "stack trace", "exception")
+_ZERO_COUNT_RE = __import__("re").compile(r"\b0\s+(?:errors?|fail(?:ed|ures?)?|warnings?)\b", __import__("re").IGNORECASE)
+_NONZERO_COUNT_RE = __import__("re").compile(r"\b([1-9]\d*)\s+(?:errors?|fail(?:ed|ures?)?)\b", __import__("re").IGNORECASE)
 
 
 def _is_error_line(line: str) -> bool:
     lowered = line.lower()
-    # Ignore benign "0 errors" / "0 failed" summaries.
-    if "0 error" in lowered or "0 fail" in lowered:
+    # Ignore benign "0 errors" / "0 failed" summaries, but not "0 errors, 10 failed".
+    if _ZERO_COUNT_RE.search(lowered) and not _NONZERO_COUNT_RE.search(lowered):
         return False
     return any(hint in lowered for hint in _ERROR_HINTS)
 
@@ -717,13 +720,20 @@ async def run_tests(
     if (
         isinstance(wait_seconds, bool)
         or not isinstance(wait_seconds, (int, float))
-        or not 0 <= wait_seconds <= 120
+        or not math.isfinite(float(wait_seconds))
+        or not 0 <= float(wait_seconds) <= 120
     ):
         raise ToolError(
             INVALID_ARGUMENT,
             f"wait_seconds must be a number between 0 and 120, got "
             f"{describe(wait_seconds)}.",
         )
+    try:
+        max_lines = int(max_lines)
+    except (TypeError, ValueError):
+        raise ToolError(INVALID_ARGUMENT, f"max_lines must be an integer, got {describe(max_lines)}.")
+    if max_lines < 0:
+        max_lines = 0
     missing: List[str] = []
     if test_paths:
         for path in test_paths:
@@ -735,25 +745,39 @@ async def run_tests(
     await studio.start_play()
     try:
         # Poll until output stabilises or the budget runs out, instead of a
-        # single fixed sleep (flaky on slow places).
+        # single fixed sleep (flaky on slow places). Never treat an empty
+        # first snapshot as settled.
         console_text = ""
         interval = 0.5
         elapsed = 0.0
-        last_snapshot = ""
+        last_snapshot = None
+        stable_for = 0.0
         while True:
-            await asyncio.sleep(min(interval, max(0.0, wait_seconds - elapsed)))
-            elapsed += interval
+            sleep_for = min(interval, max(0.0, float(wait_seconds) - elapsed))
+            if sleep_for > 0:
+                await asyncio.sleep(sleep_for)
+                elapsed += sleep_for
             console_result = await studio.call("get_console_output", {})
             console_text = console_result.text()
-            if console_text == last_snapshot or elapsed >= wait_seconds:
+            if last_snapshot is None:
+                last_snapshot = console_text
+                stable_for = 0.0
+            elif console_text == last_snapshot:
+                if console_text.strip():
+                    stable_for += sleep_for
+                    if stable_for >= interval:
+                        break
+            else:
+                last_snapshot = console_text
+                stable_for = 0.0
+            if elapsed >= float(wait_seconds):
                 break
-            last_snapshot = console_text
         lines = console_text.splitlines() if console_text else []
         errors = [line for line in lines if _is_error_line(line)]
         passed = not errors and not missing
         return {
             "passed": passed,
-            "console_lines": lines[-max_lines:] if lines else [],
+            "console_lines": lines[-max_lines:] if (lines and max_lines > 0) else ([] if max_lines == 0 else lines),
             "errors": errors + ([f"Missing test script: {m}" for m in missing] if missing else []),
         }
     finally:
@@ -776,8 +800,11 @@ _PATH_TOKEN_RE = re.compile(r"\bg(?:ame)?\.[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+")
 
 def _is_warning_line(line: str) -> bool:
     lowered = line.lower()
-    if "0 warning" in lowered:
-        return False
+    if _ZERO_COUNT_RE.search(lowered):
+        # only suppress if there is no nonzero warning count; reuse count regex for errors/fails, add warning count check
+        import re as _re
+        if not _re.search(r"([1-9]\d*)\s+(?:warnings?)", lowered):
+            return False
     return any(hint in lowered for hint in _WARNING_HINTS)
 
 

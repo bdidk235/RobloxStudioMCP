@@ -122,10 +122,11 @@ end
 if op == "remove" then
     local script = game:GetService("ServerScriptService"):FindFirstChild(path)
     if not script then return "no-such-script:" .. path end
-    local ok = pcall(function() DBG:RemoveBreakpoint(script, line) end)
+    local ok, err = pcall(function() DBG:RemoveBreakpoint(script, line) end)
+    if not ok then return "error:" .. tostring(err) end
     local rec = db:FindFirstChild(key(path, line))
     if rec then rec:Destroy() end
-    return ok and "ok" or "error"
+    return "ok"
 end
 if op == "clear" then
     pcall(function() DBG:ClearBreakpoints() end)
@@ -155,6 +156,9 @@ def _json(value: str) -> str:
 
 async def _register(studio: RobloxStudio, op: _RegistryOp, path: Optional[str],
                     line: Optional[int], expr: Optional[str]) -> str:
+    if op in ("set", "remove"):
+        if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+            raise ToolError(INVALID_ARGUMENT, f"line must be an integer >= 1, got {line!r}.")
     code = (
         _REGISTER_LUAU
         .replace("%(OP)s", _json(op))
@@ -273,8 +277,11 @@ async def set_breakpoint(
 
 async def remove_breakpoint(studio: RobloxStudio, script_path: str, line: int) -> bool:
     status = await _register(studio, "remove", script_path, line, None)
+    if status.startswith("no-such-script:"):
+        missing = status.partition(":")[2]
+        raise ToolError("NOT_FOUND", f"Script not found: {missing}", path=missing)
     if not status.startswith("ok"):
-        raise RuntimeError(f"could not remove breakpoint: {status}")
+        raise ToolError("UNKNOWN", f"could not remove breakpoint: {status}", result=status)
     return True
 
 

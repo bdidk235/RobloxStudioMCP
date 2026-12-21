@@ -192,56 +192,66 @@ class MCPClient:
         """Spawn the server process and perform the initialize handshake."""
         if self._proc is not None:
             return self
+        if not hasattr(self, "_connect_lock"):
+            self._connect_lock = asyncio.Lock()
+        async with self._connect_lock:
+            if self._proc is not None:
+                return self
 
-        try:
-            if self._shell:
-                if self._shell_cmd is None:
-                    raise MCPConnectionError("internal: shell mode with no shell command")
-                self._proc = await asyncio.create_subprocess_shell(
-                    self._shell_cmd,
-                    stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                    env=self._env,
-                    cwd=self._cwd,
+            try:
+                if self._shell:
+                    if self._shell_cmd is None:
+                        raise MCPConnectionError("internal: shell mode with no shell command")
+                    self._proc = await asyncio.create_subprocess_shell(
+                        self._shell_cmd,
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                        env=self._env,
+                        cwd=self._cwd,
+                    )
+                else:
+                    if self._argv is None:
+                        raise MCPConnectionError("internal: exec mode with no argv")
+                    self._proc = await asyncio.create_subprocess_exec(
+                        *self._argv,
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                        env=self._env,
+                        cwd=self._cwd,
+                    )
+            except (FileNotFoundError, OSError) as exc:
+                target = self._argv[0] if self._argv else self._shell_cmd
+                self._proc = None
+                raise MCPConnectionError(
+                    f"Could not launch MCP server: {target!r} not found or not launchable. "
+                    f"Full command: {self._shell_cmd if self._shell else ' '.join(self._argv or [])}: {exc}"
+                ) from exc
+
+            self._read_task = asyncio.create_task(self._read_loop())
+            self._stderr_task = asyncio.create_task(self._drain_stderr())
+
+            try:
+                result = await self._request(
+                    "initialize",
+                    {
+                        "protocolVersion": self.protocol_version,
+                        "capabilities": {},
+                        "clientInfo": {"name": "roblox-studio-mcp", "version": __version__},
+                    },
                 )
-            else:
-                if self._argv is None:
-                    raise MCPConnectionError("internal: exec mode with no argv")
-                self._proc = await asyncio.create_subprocess_exec(
-                    *self._argv,
-                    stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                    env=self._env,
-                    cwd=self._cwd,
-                )
-        except FileNotFoundError as exc:
-            target = self._argv[0] if self._argv else self._shell_cmd
-            raise MCPConnectionError(
-                f"Could not launch MCP server: {target!r} not found. "
-                f"Full command: {self._shell_cmd if self._shell else ' '.join(self._argv or [])}"
-            ) from exc
+                self.server_info = result.get("serverInfo", {}) or {}
+                self.capabilities = result.get("capabilities", {}) or {}
+                # Adopt the server's negotiated protocol version if it sent one.
+                self.protocol_version = result.get("protocolVersion", self.protocol_version)
 
-        self._read_task = asyncio.create_task(self._read_loop())
-        self._stderr_task = asyncio.create_task(self._drain_stderr())
-
-        result = await self._request(
-            "initialize",
-            {
-                "protocolVersion": self.protocol_version,
-                "capabilities": {},
-                "clientInfo": {"name": "roblox-studio-mcp", "version": __version__},
-            },
-        )
-        self.server_info = result.get("serverInfo", {}) or {}
-        self.capabilities = result.get("capabilities", {}) or {}
-        # Adopt the server's negotiated protocol version if it sent one.
-        self.protocol_version = result.get("protocolVersion", self.protocol_version)
-
-        await self._notify("notifications/initialized", {})
-        self._initialized = True
-        return self
+                await self._notify("notifications/initialized", {})
+                self._initialized = True
+            except Exception:
+                await self.close()
+                raise
+            return self
 
     async def close(self) -> None:
         """Terminate the server process and clean up background tasks."""
@@ -369,7 +379,14 @@ class MCPClient:
             "_meta", {"progressToken": request_id}
         )
 
-        await self._send(message)
+        try:
+            await self._send(message)
+        except Exception:
+            self._pending.pop(request_id, None)
+            self._deadlines.pop(request_id, None)
+            if not future.done():
+                future.cancel()
+            raise
         try:
             while True:
                 # The earlier of the movable deadline and the hard ceiling. A
@@ -456,53 +473,87 @@ class MCPClient:
                     continue
                 if not isinstance(message, dict):
                     continue
-                await self._dispatch(message)
+                try:
+                    await self._dispatch(message)
+                except Exception as exc:  # noqa: BLE001
+                    # Malformed message shape must not kill the read loop.
+                    self._stderr_lines.append(f"Skipped malformed MCP message: {exc!r}")
+                    continue
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - fail every pending request
             self._fail_all_pending(exc)
         finally:
+            self._initialized = False
             self._fail_all_pending(
                 MCPConnectionError("MCP server connection closed unexpectedly")
             )
 
     async def _dispatch(self, message: Dict[str, Any]) -> None:
+        if not isinstance(message, dict):
+            return
         has_id = "id" in message
         has_method = "method" in message
 
         if has_id and has_method:
             # A request from the server to us. We implement none of them, but
             # we must reply so the server does not block waiting.
-            await self._send(
-                {
-                    "jsonrpc": "2.0",
-                    "id": message["id"],
-                    "error": {
-                        "code": -32601,
-                        "message": f"Method not found: {message.get('method')}",
-                    },
-                }
-            )
+            method = message.get("method")
+            if not isinstance(method, str):
+                method = str(method)
+            try:
+                await self._send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": {
+                            "code": -32601,
+                            "message": f"Method not found: {method}",
+                        },
+                    }
+                )
+            except Exception:
+                pass
             return
 
         if has_id:
-            future = self._pending.get(message["id"])
+            msg_id = message.get("id")
+            try:
+                future = self._pending.get(msg_id)
+            except Exception:
+                return
             if future is None or future.done():
                 return
             if "error" in message:
-                future.set_exception(JSONRPCError.from_dict(message["error"]))
+                err = message.get("error")
+                if isinstance(err, dict):
+                    try:
+                        exc = JSONRPCError.from_dict(err)
+                    except Exception:
+                        exc = MCPConnectionError(f"Malformed JSON-RPC error payload: {err!r}")
+                else:
+                    exc = MCPConnectionError(f"Malformed JSON-RPC error payload: {err!r}")
+                future.set_exception(exc)
             else:
                 future.set_result(message.get("result"))
             return
 
         # A notification (no id).
-        if message.get("method") == "notifications/progress":
-            params = message.get("params") or {}
+        method = message.get("method")
+        if method == "notifications/progress":
+            params = message.get("params")
+            if not isinstance(params, dict):
+                return
             token = params.get("progressToken")
             # Progress is proof of life: the server is working, so the deadline
             # moves rather than the call being abandoned while it still might
             # finish. Requests that opted in carry a token equal to their id.
-            state = self._deadlines.get(token) if isinstance(token, int) else None
+            if not isinstance(token, int) or isinstance(token, bool):
+                return
+            try:
+                state = self._deadlines.get(token)
+            except Exception:
+                return
             if state is not None:
                 # Bounded by the absolute ceiling, not by a count: a fixed
                 # number of extensions broke the pinned semantic that steady
@@ -515,7 +566,7 @@ class MCPClient:
                     state["deadline"] = min(
                         now + self.timeout, state["until"]
                     )
-            if self.on_progress is not None and isinstance(token, int):
+            if self.on_progress is not None:
                 try:
                     self.on_progress(token, params)
                 except Exception:  # noqa: BLE001 - a progress hook must not break the call
@@ -536,6 +587,7 @@ class MCPClient:
             if not future.done():
                 future.set_exception(exc)
         self._pending.clear()
+        self._deadlines.clear()
 
     @property
     def stderr_lines(self) -> List[str]:

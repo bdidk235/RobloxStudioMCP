@@ -107,10 +107,18 @@ class CallToolResult:
     def from_dict(cls, data: Dict[str, Any]) -> "CallToolResult":
         # Accept both the MCP-spec `isError` and the `is_error` alias: some
         # servers send both, and dropping either silently changes meaning.
-        return cls(
-            content=data.get("content", []) or [],
-            is_error=bool(data.get("isError", data.get("is_error", False))),
-        )
+        if not isinstance(data, dict):
+            data = {}
+        raw_content = data.get("content", []) or []
+        if not isinstance(raw_content, list):
+            raw_content = []
+        content = [item for item in raw_content if isinstance(item, (dict, str))]
+        raw_err = data.get("isError", data.get("is_error", False))
+        if isinstance(raw_err, str):
+            is_error = raw_err.strip().lower() not in ("", "false", "0", "no", "null", "none")
+        else:
+            is_error = bool(raw_err)
+        return cls(content=content, is_error=is_error)
 
     def text(self) -> str:
         """Concatenate all ``text`` content blocks into a single string."""

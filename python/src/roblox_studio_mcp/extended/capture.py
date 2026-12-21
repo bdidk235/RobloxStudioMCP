@@ -252,6 +252,8 @@ async def capture_rgba(
     :data:`MAX_BASE64_CHARS` the write is refused up front, because a partial
     capture is worse than an error.
     """
+    if isinstance(chunk, bool) or not isinstance(chunk, int) or chunk < 1:
+        raise ToolError("INVALID_ARGUMENT", f"chunk must be a positive integer, got {describe(chunk)}.")
     code = _CAPTURE_LUAU.replace("{CHUNK}", f"{{ chunk = {int(chunk)} }}")
     result: CallToolResult = await studio.call(
         "execute_luau", {"code": code, "datamodel_type": "Edit"}
@@ -397,6 +399,56 @@ async def capture_png(
     the capture's own metadata attached, so a caller is never left with "it
     failed" and nothing to show for it. See :data:`_CAPTURE_OK_RECOVERY`.
     """
+    # Confine save_path before touching Studio or the filesystem. This blocks
+    # outside-root writes/temp files and avoids leaking path existence via a
+    # pre-capture is_dir() probe. We resolve/confine manually so an existing
+    # directory inside the root gets INVALID_ARGUMENT (write-target problem),
+    # while an outside-root path is refused as CAPABILITY_DENIED without probing it.
+    if save_path:
+        raw = Path(save_path).expanduser()
+        if not raw.is_absolute():
+            raw = (Path(os.getcwd()) / raw)
+        try:
+            resolved = raw.resolve()
+        except OSError as exc:
+            raise ToolError(
+                CAPABILITY_DENIED,
+                f"file_path could not be resolved: {describe(save_path)}. {_CAPTURE_OK_RECOVERY}",
+                path=save_path,
+                errno=_errno_name(exc),
+            ) from None
+        # confinement check (same policy as _confined, but don't require file-ness)
+        root_env = os.environ.get("ROBLOX_STUDIO_MCP_FILE_ROOT", "").strip() or os.getcwd()
+        root = Path(root_env).expanduser()
+        if not root.is_absolute():
+            root = (Path(os.getcwd()) / root)
+        root = root.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            raise ToolError(
+                CAPABILITY_DENIED,
+                f"save_path is outside the working directory: "
+                f"{describe(save_path)}. Pass a save_path inside the "
+                f"working directory, or omit save_path to get png_base64 "
+                f"in the result.",
+                path=str(resolved),
+                root=str(root),
+            ) from None
+        save_path = str(resolved)
+        try:
+            if Path(save_path).is_dir():
+                raise ToolError(
+                    "INVALID_ARGUMENT",
+                    f"save_path names a directory, not a file: {describe(save_path)}. "
+                    f"Pass a file path whose parent directory exists. {_CAPTURE_OK_RECOVERY}",
+                    save_path=save_path,
+                    recovery=_CAPTURE_OK_RECOVERY,
+                )
+        except OSError:
+            # Let the actual write report unwritable/unreadable destination state.
+            pass
+
     width, height, rgba, info = await capture_rgba(studio, chunk=chunk)
     png = encode_png(width, height, rgba)
 
@@ -411,35 +463,6 @@ async def capture_png(
         "captured_at": captured_at,
     }
     if save_path:
-        # Confined before anything touches the disk: without this, `save_path`
-        # truncates any user-writable file with PNG bytes while the tool
-        # advertises `readOnlyHint`. A capture outside the working directory
-        # is refused with CAPABILITY_DENIED, naming the recovery.
-        #
-        # An existing directory skips confinement and fails at the write with
-        # INVALID_ARGUMENT as before: `_confined` refuses non-files with a
-        # read-tool message ("these tools read files"), which would lie about
-        # a write destination, and a directory is not writable either way.
-        try:
-            destination_is_dir = Path(save_path).expanduser().resolve().is_dir()
-        except (OSError, RuntimeError):
-            destination_is_dir = False
-        if not destination_is_dir:
-            try:
-                save_path = str(_confined(save_path))
-            except ToolError as exc:
-                # `_confined` speaks for read tools (operator env vars, a file
-                # root this tool's caller never named). Same code, recovery
-                # rewritten for a write: the actionable half is the path.
-                raise ToolError(
-                    CAPABILITY_DENIED,
-                    f"save_path is outside the working directory: "
-                    f"{describe(save_path)}. Pass a save_path inside the "
-                    f"working directory, or omit save_path to get png_base64 "
-                    f"in the result.",
-                    path=str(exc.data.get("path", save_path)),
-                    root=str(exc.data.get("root", "")),
-                ) from None
         # `INVALID_ARGUMENT`, not a code of our own inventing. The refusal is
         # about the value the caller supplied: a path that cannot be written is
         # one they have to change. It was `INTERNAL_ERROR`, which is not in

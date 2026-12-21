@@ -61,11 +61,9 @@ class ExtractCookie(unittest.TestCase):
 class HttpGet(unittest.TestCase):
     def test_gzip_body_is_decoded_and_cookie_is_sent(self):
         raw = gzip.compress(b"<roblox!payload")
-        with mock.patch.object(
-            places.urllib.request,
-            "urlopen",
-            return_value=_Resp(raw, headers={"Content-Encoding": "gzip"}),
-        ) as opened:
+        opener = mock.Mock()
+        opener.open.return_value = _Resp(raw, headers={"Content-Encoding": "gzip"})
+        with mock.patch.object(places.urllib.request, "build_opener", return_value=opener) as build:
             status, body = places._http_get(
                 "https://assetdelivery.roblox.com/v2/assetId/95206881",
                 cookie="secret",
@@ -73,7 +71,8 @@ class HttpGet(unittest.TestCase):
             )
         self.assertEqual(status, 200)
         self.assertEqual(body, b"<roblox!payload")
-        request = opened.call_args[0][0]
+        self.assertTrue(build.called)
+        request = opener.open.call_args[0][0]
         self.assertEqual(
             dict(request.header_items()).get("Cookie"),
             ".ROBLOSECURITY=secret",
@@ -87,7 +86,9 @@ class HttpGet(unittest.TestCase):
             None,
             None,
         )
-        with mock.patch.object(places.urllib.request, "urlopen", side_effect=error):
+        opener = mock.Mock()
+        opener.open.side_effect = error
+        with mock.patch.object(places.urllib.request, "build_opener", return_value=opener):
             status, body = places._http_get(
                 "https://assetdelivery.roblox.com/v2/assetId/1",
                 cookie=None,
