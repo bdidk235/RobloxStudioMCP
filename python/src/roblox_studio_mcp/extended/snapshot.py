@@ -111,17 +111,18 @@ end
 local function resolve(spec)
   local cur = game
   local prefix = "game"
-  local first = true
-  for part in spec:gmatch("[^%.]+") do
-    if first and part == "game" then
-      first = false
-    else
-      first = false
-      local nxt = cur:FindFirstChild(part)
-      if nxt == nil then return nil, nil end
-      cur = nxt
-      prefix = prefix .. "." .. esc(nxt.Name)
-    end
+  local rest = spec
+  if rest == "game" then
+    return cur, prefix
+  end
+  if rest:sub(1, 5) == "game." then
+    rest = rest:sub(6)
+  end
+  for part in rest:gmatch("[^%.]+") do
+    local nxt = cur:FindFirstChild(part)
+    if nxt == nil then return nil, nil end
+    cur = nxt
+    prefix = prefix .. "." .. esc(nxt.Name)
   end
   return cur, prefix
 end

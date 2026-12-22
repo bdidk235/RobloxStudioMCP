@@ -293,6 +293,8 @@ async def extended_script_grep(
         validate_game_tree_path(root_path, field="root_path")
         raw_kwargs["root_path"] = root_path
     if instance_type:
+        if not isinstance(instance_type, str) or not instance_type.strip():
+            raise ToolError(INVALID_ARGUMENT, f"instance_type must be a non-empty string, got {describe(instance_type)}.")
         raw_kwargs["instance_type"] = instance_type
 
     # The relay ignores this argument, so the filter is applied below against
