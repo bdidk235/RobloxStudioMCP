@@ -108,13 +108,21 @@ CS:CaptureScreenshot(function(id) contentId = id end)
 local deadline = os.clock() + 10
 while contentId == nil and os.clock() < deadline do task.wait(0.1) end
 if contentId == nil then
+    m:Destroy()
     return "ERR\tno contentId\t\t\t\t"
 end
 
 local img = AssetService:CreateEditableImageAsync(Content.fromUri(contentId))
 local w, h = math.floor(img.Size.X), math.floor(img.Size.Y)
-local raw = img:ReadPixelsBuffer(Vector2.new(0, 0), Vector2.new(w, h))
+local okRead, rawOrErr = pcall(function()
+    return img:ReadPixelsBuffer(Vector2.new(0, 0), Vector2.new(w, h))
+end)
 img:Destroy()
+if not okRead then
+    m:Destroy()
+    return "ERR\tread pixels failed: " .. tostring(rawOrErr):sub(1, 120) .. "\t\t\t\t"
+end
+local raw = rawOrErr
 -- Read once, here: the header needs the byte count, and reading it again from the
 -- encoded string would be a second source of truth.
 local n = buffer.len(raw)
@@ -131,7 +139,8 @@ local n = buffer.len(raw)
 -- so no byte reaches 0x80 and none is sign-extended.
 local b64 = buffer.tostring(ES:Base64Encode(raw))
 
-local chunkSize = tonumber(opts.chunk) or 120000
+local chunkSize = math.floor(tonumber(opts.chunk) or 120000)
+if chunkSize < 1 then chunkSize = 120000 end
 local written, total, failed = 0, 0, ""
 while total < #b64 do
     local piece = b64:sub(total + 1, total + chunkSize)
@@ -227,10 +236,17 @@ def encode_png(width: int, height: int, rgba: bytes) -> bytes:
 def _parse_header(text: str) -> Dict[str, Any]:
     fields = text.strip().split("\t")
     if len(fields) < 9:
-        raise ValueError(f"unexpected capture header: {describe(text[:200])}")
+        raise ToolError("UNKNOWN", f"unexpected capture header: {describe(text[:200])}")
     width, height, raw_len, b64_len, chunks, status, name, head, tail = fields[:9]
     if status != "ok":
-        raise RuntimeError(f"capture failed in Studio: {status}")
+        low = status.lower()
+        # Studio-side no-contentId is a timeout/wedge class, not a caller arg error.
+        if "no contentid" in low:
+            raise ToolError("TIMEOUT", f"capture failed in Studio: {status}")
+        # Preserve the existing SIZE_LIMIT contract for allocation/memory failures.
+        if "bad allocation" in low or "out of memory" in low or "string too long" in low:
+            raise ToolError("SIZE_LIMIT", f"capture failed in Studio: {status}")
+        raise ToolError("UNKNOWN", f"capture failed in Studio: {status}")
     return {
         "width": int(width),
         "height": int(height),
@@ -261,10 +277,11 @@ async def capture_rgba(
     header = _parse_header(result.text())
     if header["base64_chars"] > MAX_BASE64_CHARS:
         await _discard(studio, header["module"])
-        raise RuntimeError(
+        raise ToolError(
+            "SIZE_LIMIT",
             f"{header['width']}x{header['height']} needs {header['base64_chars']} "
             f"base64 chars, over the measured {MAX_BASE64_CHARS} ceiling. "
-            f"Capture a smaller viewport, or tile the read instead."
+            f"Capture a smaller viewport, or tile the read instead.",
         )
 
     path = f"{_SCRATCH_ROOT}.{header['module']}"
@@ -292,11 +309,17 @@ async def capture_rgba(
     return header["width"], header["height"], rgba, header
 
 
+def _lua_quote(value: str) -> str:
+    # Lua string literal content with basic escaping.
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+
+
 async def _discard(studio: RobloxStudio, module: str) -> None:
     """Remove the scratch module, whatever happened. It is studio-only."""
+    module_lit = _lua_quote(module)
     code = (
         'local h = game:GetService("PluginGuiService"):FindFirstChild("RBXCapture")\n'
-        f'local m = h and h:FindFirstChild("{module}")\n'
+        f'local m = h and h:FindFirstChild("{module_lit}")\n'
         "if m then m:Destroy() end"
     )
     try:

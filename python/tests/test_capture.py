@@ -228,13 +228,21 @@ class TestParseHeader(unittest.TestCase):
 
     def test_raises_on_a_write_failure(self):
         head = "\t".join(["1", "1", "4", "8", "1", "bad allocation", "Payload_2", "a", "b"])
-        with self.assertRaises(RuntimeError) as ctx:
+        with self.assertRaises(ToolError) as ctx:
             _parse_header(head)
+        self.assertEqual(ctx.exception.code, "SIZE_LIMIT")
         self.assertIn("bad allocation", str(ctx.exception))
 
+    def test_no_content_id_maps_to_timeout(self):
+        head = "\t".join(["0", "0", "0", "0", "0", "no contentId", "Payload_2", "deadbeef", "deadbeef"])
+        with self.assertRaises(ToolError) as ctx:
+            _parse_header(head)
+        self.assertEqual(ctx.exception.code, "TIMEOUT")
+
     def test_raises_on_a_short_header(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ToolError) as ctx:
             _parse_header("only\ttwo\tfields")
+        self.assertEqual(ctx.exception.code, "UNKNOWN")
 
 
 class TestBase64Budget(unittest.TestCase):
