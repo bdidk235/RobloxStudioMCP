@@ -68,7 +68,7 @@ import zlib
 from typing import Any, Dict, Optional, Tuple
 
 from ..roblox import RobloxStudio
-from .errors import CAPABILITY_DENIED, describe, ToolError
+from .errors import CAPABILITY_DENIED, INVALID_ARGUMENT, describe, ToolError
 from ..types import CallToolResult
 from .extensions import _confined
 # Shared with writer/grep/updater rather than a second copy: the writer
@@ -368,15 +368,16 @@ def _write_atomic(path: str, data: bytes) -> None:
         raise
 
 
-def _errno_name(exc: OSError) -> str:
-    """``ENOENT``-style name for an OS error.
+def _errno_name(exc: BaseException) -> str:
+    """``ENOENT``-style name for an OS/path error.
 
     The symbolic name rather than the number or ``strerror``: the number is
     platform-specific and ``strerror`` is per-OS prose. A stable name is what
     makes ``data.errno`` a branch key instead of something to string-match.
     """
-    if exc.errno is not None:
-        return _errno.errorcode.get(exc.errno, "E%d" % exc.errno)
+    err_no = getattr(exc, "errno", None)
+    if isinstance(err_no, int):
+        return _errno.errorcode.get(err_no, "E%d" % err_no)
     return type(exc).__name__
 
 
@@ -434,7 +435,7 @@ async def capture_png(
             raw = (Path(os.getcwd()) / raw)
         try:
             resolved = raw.resolve()
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             raise ToolError(
                 INVALID_ARGUMENT,
                 f"file_path could not be resolved: {describe(save_path)}. {_CAPTURE_OK_RECOVERY}",
@@ -458,9 +459,13 @@ async def capture_png(
                 ) from None
         save_path = str(resolved)
         try:
+            exists = Path(save_path).exists()
             is_dir = Path(save_path).is_dir()
+            is_file = Path(save_path).is_file()
         except OSError:
+            exists = False
             is_dir = False
+            is_file = False
         if is_dir:
             raise ToolError(
                 "INVALID_ARGUMENT",
@@ -469,8 +474,16 @@ async def capture_png(
                 save_path=save_path,
                 recovery=_CAPTURE_OK_RECOVERY,
             )
+        if exists and not is_file:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"save_path exists but is not a regular file: {describe(save_path)}. "
+                f"Pass a normal file path. {_CAPTURE_OK_RECOVERY}",
+                save_path=save_path,
+                recovery=_CAPTURE_OK_RECOVERY,
+            )
         try:
-            if Path(save_path).exists() and Path(save_path).is_file():
+            if exists and is_file:
                 size = Path(save_path).stat().st_size
                 if size > MAX_FILE_BYTES:
                     raise ToolError(

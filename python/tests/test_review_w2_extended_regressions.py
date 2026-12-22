@@ -36,7 +36,10 @@ class ReviewW2IntegratedRegressions(unittest.TestCase):
         text = SNAPSHOT.read_text()
         self.assertIn("%03d", text)
         self.assertNotIn('return "\\" .. string.byte(c)', text)
-        self.assertIn('if first and part == "game" then', text)
+        # Root resolution must handle bare "game" and strip only the leading
+        # "game." prefix (not later segments named "game").
+        self.assertIn('if rest == "game" then', text)
+        self.assertIn('if rest:sub(1, 5) == "game." then', text)
 
     def test_h01_places_clears_cookie_on_cross_host_redirect(self):
         text = PLACES.read_text()

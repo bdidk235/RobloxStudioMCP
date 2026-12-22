@@ -642,5 +642,63 @@ class TestSavePathThroughDispatch(unittest.TestCase):
         self.assertEqual(payload["studio_id"], "fake")
 
 
+class SavePathValidationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.calls = []
+
+        class Studio:
+            async def execute_luau(_self, code, datamodel_type="Edit"):
+                self.calls.append(code)
+                if "ScreenCaptureService:CaptureScreenshot" in code:
+                    return fake_result("__RBX_CAPTURE__\t1\t2\t8")
+                if 'local m = h and h:FindFirstChild(' in code and "CaptureScreenshot" not in code:
+                    # discard call
+                    return fake_result("")
+                if "FindFirstChild(" in code and "RawContentId" in code:
+                    return fake_result("rbxasset://test-id")
+                if "ReadAsync" in code:
+                    return fake_result(
+                        json.dumps({"chunk": 0, "n": 1, "b64": small_payload_b64()})
+                    )
+                return fake_result("")
+
+        self.studio = Studio()
+        self._dirs = []
+
+    async def asyncTearDown(self):
+        import shutil
+        for d in self._dirs:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _tmp(self, name: str) -> str:
+        import tempfile
+        d = tempfile.mkdtemp(prefix=name)
+        self._dirs.append(d)
+        return d
+
+    async def test_save_path_nul_byte_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path="bad\0name.png")
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("could not be resolved", ctx.exception.message)
+        self.assertEqual(self.calls, [])
+
+    async def test_save_path_existing_non_regular_file_rejected_before_capture(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("mkfifo not available")
+        from pathlib import Path as _Path
+        root = _Path(self._tmp("capfifo-"))
+        root.mkdir(exist_ok=True)
+        fifo = root / "out.png"
+        os.mkfifo(fifo)
+        with mock.patch.dict(os.environ, {"ROBLOX_STUDIO_MCP_FILE_ROOT": str(root)}, clear=False):
+            os.environ.pop("ROBLOX_STUDIO_MCP_ALLOW_OUTSIDE", None)
+            with self.assertRaises(ToolError) as ctx:
+                await capture_png(self.studio, save_path=str(fifo))
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("not a regular file", ctx.exception.message)
+        self.assertEqual(self.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

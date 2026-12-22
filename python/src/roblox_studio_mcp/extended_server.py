@@ -1097,13 +1097,24 @@ async def _call_script_search_read(
     from .extended.extensions import script_search_and_read
 
     root_path: str = _require_str(arguments, "root_path")
-    query: Optional[str] = arguments.get("query")
-    max_results: int = arguments.get("max_results", 10)
+    query = arguments.get("query")
+    if query is not None and not isinstance(query, str):
+        raise ToolError("INVALID_ARGUMENT", f"query must be a string, got {describe(query)}.")
+    max_results_raw = arguments.get("max_results", 10)
+    if isinstance(max_results_raw, bool) or not isinstance(max_results_raw, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_results must be an integer, got {describe(max_results_raw)}.")
+    if max_results_raw < 1 or max_results_raw > 200:
+        raise ToolError("INVALID_ARGUMENT", f"max_results must be between 1 and 200, got {max_results_raw}.")
+    max_results = max_results_raw
     max_chars_raw = arguments.get("max_chars_per_source", arguments.get("maxCharsPerSource", 2000))
-    try:
-        max_chars_per_source = int(max_chars_raw)
-    except (TypeError, ValueError):
-        max_chars_per_source = 2000
+    if max_chars_raw is None:
+        max_chars_per_source = None
+    elif isinstance(max_chars_raw, bool) or not isinstance(max_chars_raw, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_chars_per_source must be an integer or null, got {describe(max_chars_raw)}.")
+    elif max_chars_raw < 0:
+        raise ToolError("INVALID_ARGUMENT", f"max_chars_per_source must be >= 0, got {max_chars_raw}.")
+    else:
+        max_chars_per_source = max_chars_raw
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     results = await script_search_and_read(
@@ -1371,7 +1382,9 @@ async def _call_execute_file(
     from .extended.extensions import execute_luau_from_file
 
     file_path: str = _require_str(arguments, "file_path")
-    datamodel_type: str = arguments.get("datamodel_type", "Edit")
+    datamodel_type = arguments.get("datamodel_type", "Edit")
+    if not isinstance(datamodel_type, str) or not datamodel_type.strip():
+        raise ToolError("INVALID_ARGUMENT", f"datamodel_type must be a non-empty string, got {describe(datamodel_type)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await execute_luau_from_file(
