@@ -651,13 +651,13 @@ class _ConsoleWatch:
         # Fast path: previous buffer is an exact prefix of current (append-only).
         if len(current) >= len(previous) and current[: len(previous)] == previous:
             return current[len(previous):]
-        # Slow path: find the last occurrence of the previous tail to tolerate
-        # duplicate lines. If not found, logs were truncated — return all.
-        last = previous[-1]
-        for i in range(len(current) - 1, -1, -1):
-            if current[i] == last:
-                # Prefer the occurrence that leaves a plausible tail; take the last one.
-                return current[i + 1 :]
+        # Rotation/truncation path: find overlap between previous suffix and
+        # current prefix. This keeps newly appended lines after a rotated buffer.
+        max_overlap = min(len(previous), len(current))
+        for k in range(max_overlap, 0, -1):
+            if previous[-k:] == current[:k]:
+                return current[k:]
+        # If no overlap, the buffer was replaced/truncated beyond recognition.
         return list(current)
 
     async def poll(self, studio: RobloxStudio) -> WatchResult:

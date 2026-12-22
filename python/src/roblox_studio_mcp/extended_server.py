@@ -1150,6 +1150,17 @@ async def _call_watch_output(
                 "INVALID_ARGUMENT",
                 f"pattern must be a string, got {describe(pattern)}.",
             )
+        if len(pattern) > 256:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"pattern is too long ({len(pattern)} chars); max is 256.",
+            )
+        # Reject nested-quantifier constructs that commonly trigger catastrophic backtracking.
+        if re.search(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*[+*{]", pattern):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                "pattern is too complex (nested quantifiers are not allowed).",
+            )
         try:
             rx = re.compile(pattern)
         except re.error as exc:

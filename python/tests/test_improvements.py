@@ -427,6 +427,15 @@ class TestConsoleWatch(unittest.IsolatedAsyncioTestCase):
         out = await watch.poll(studio)
         self.assertEqual(out["new_lines"], ["new1"])
 
+    async def test_rotation_overlap_keeps_new_lines(self):
+        # M-22: when the console buffer rotates but keeps overlap, return only new tail.
+        watch = _ConsoleWatch()
+        watch._last_lines = ["a", "b", "c", "d"]
+        studio = FakeStudio()
+        studio.console_lines = ["c", "d", "e", "f"]
+        out = await watch.poll(studio)
+        self.assertEqual(out["new_lines"], ["e", "f"])
+
     def test_get_watch_state_persistent(self):
         ext_mod._WATCH_STATES.clear()
         self.assertIs(get_watch_state("s1"), get_watch_state("s1"))

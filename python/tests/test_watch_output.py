@@ -99,6 +99,17 @@ class WatchOutput(unittest.TestCase):
             self._call(_watch_returning(CONSOLE), pattern="([unclosed")
         self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
 
+    def test_pattern_too_long_is_rejected(self):
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), pattern="a" * 257)
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_nested_quantifier_pattern_is_rejected(self):
+        # Guard against catastrophic backtracking-style patterns.
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), pattern="(a+)+$")
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
     # -- cap ---------------------------------------------------------------- #
 
     def test_max_lines_caps_and_keeps_the_newest(self):
