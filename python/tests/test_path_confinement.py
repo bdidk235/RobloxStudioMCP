@@ -107,6 +107,12 @@ class Confinement(unittest.TestCase):
         os.chdir(self._cwd)
         self._tmp.cleanup()
 
+    def test_nul_byte_path_is_invalid_argument_not_crash(self):
+        with self.assertRaises(ToolError) as ctx:
+            _confined("bad\0name.luau")
+        self.assertEqual(ctx.exception.code, INVALID_ARGUMENT)
+
+
     # --- the ordinary case ------------------------------------------------- #
 
     def test_a_file_inside_the_root_resolves(self):

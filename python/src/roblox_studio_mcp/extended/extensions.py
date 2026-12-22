@@ -140,23 +140,25 @@ def _confined(file_path: str) -> Path:
 
     Returns:
         The resolved absolute path, guaranteed inside the root unless the
-        operator lifted confinement.
+        operator lifted confinement. Missing paths inside the root are returned
+        so callers can report a normal missing-file error.
 
     Raises:
         ToolError: ``CAPABILITY_DENIED`` when the resolved path is outside the
-            root, or when it does not exist. Deliberately the same code for
-            both: a caller learns the path is not usable, not whether it exists
-            outside the root, which would make this an existence oracle.
+            root or is a non-file inside the root. Missing in-root paths are not
+            treated as confinement failures.
+        ToolError: ``INVALID_ARGUMENT`` when the path cannot be resolved.
     """
     root = file_root()
     try:
         resolved = Path(file_path).expanduser().resolve()
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         # RuntimeError: a symlink loop resolves forever otherwise.
+        # ValueError: embedded NUL bytes / invalid path bytes on some platforms.
         raise ToolError(
             INVALID_ARGUMENT,
-            f"file_path could not be resolved: {exc}. "
-            f"Check for a symlink loop or an unreadable parent directory.",
+            f"file_path could not be resolved: {describe(file_path)}. "
+            f"Check for a symlink loop, embedded NUL, or an unreadable parent directory.",
         ) from exc
 
     if confinement_allows_outside():
