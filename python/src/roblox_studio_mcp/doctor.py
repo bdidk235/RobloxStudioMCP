@@ -260,7 +260,7 @@ async def _check(report: _Report, timeout: float, snapshot_path: Optional[str]) 
             if not isinstance(row, dict):
                 report.line("        %r" % (row,))
                 continue
-            name = row.get("name") or row.get("reported_name") or "?"
+            name = row.get("name") or row.get("reported_name") or row.get("placeName") or "?"
             sid = row.get("id") or row.get("studioId") or row.get("studio_id") or "?"
             report.line("        %r (studio_id %s)" % (name, sid))
         if _NOT_REACHED in json.dumps(studios).lower():
@@ -299,8 +299,11 @@ def _check_extended_contract(report: _Report) -> None:
     except (OSError, ValueError) as exc:
         report.warn("extended surface: could not read contract/tools.json (%s)" % exc)
         return
+    if not isinstance(contract, dict):
+        report.warn("extended surface: contract/tools.json is not a JSON object")
+        return
     live = {t.name for t in _EXTENDED_TOOLS}
-    pinned = {str(t["name"]) for t in contract.get("tools") or []}
+    pinned = {str(t["name"]) for t in (contract.get("tools") or []) if isinstance(t, dict) and isinstance(t.get("name"), str)}
     if live == pinned:
         report.ok(
             "extended surface: %d/%d tools match contract/tools.json"

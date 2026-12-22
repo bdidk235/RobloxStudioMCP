@@ -191,11 +191,15 @@ class MCPClient:
     # ------------------------------------------------------------------ #
     async def connect(self) -> "MCPClient":
         """Spawn the server process and perform the initialize handshake."""
-        if self._proc is not None:
+        if self.is_connected:
             return self
         async with self._connect_lock:
-            if self._proc is not None:
+            if self.is_connected:
                 return self
+            # If a previous attempt left a dead/uninitialized process behind,
+            # clean it up before spawning a new one.
+            if self._proc is not None:
+                await self.close()
 
             try:
                 if self._shell:
@@ -321,17 +325,28 @@ class MCPClient:
         Raises
         ------
         MCPToolError
-            If the tool is disabled via ``disabled_tools``.
+            If the tool is disabled via ``disabled_tools``, the server returns a
+            JSON-RPC error for ``tools/call``, or the tool reports ``isError``.
         """
         if name in self._disabled_tools:
             raise MCPToolError(f"Tool {name!r} is disabled.")
-        result = await self._request(
-            "tools/call",
-            {"name": name, "arguments": arguments or {}},
-        )
+        try:
+            result = await self._request(
+                "tools/call",
+                {"name": name, "arguments": arguments or {}},
+            )
+        except JSONRPCError as exc:
+            err = MCPToolError(f"Tool {name!r} failed: {exc}")
+            setattr(err, "rpc_error", exc)
+            setattr(err, "code", exc.code)
+            setattr(err, "tool_code", exc.tool_code)
+            setattr(err, "details", exc.details)
+            raise err from exc
         parsed = CallToolResult.from_dict(result)
         if parsed.is_error:
-            raise MCPToolError(f"Tool {name!r} reported an error: {parsed.text()}")
+            err = MCPToolError(f"Tool {name!r} reported an error: {parsed.text()}")
+            setattr(err, "result", parsed)
+            raise err
         return parsed
 
     async def request(
@@ -515,6 +530,7 @@ class MCPClient:
 
         if has_id:
             msg_id = message.get("id")
+            # JSON object keys can be strings/ints in practice; reject unhashable.
             try:
                 future = self._pending.get(msg_id)
             except Exception:
@@ -598,7 +614,13 @@ class MCPClient:
 
     @property
     def is_connected(self) -> bool:
-        return self._proc is not None and self._proc.returncode is None and self._initialized
+        proc = self._proc
+        read_task = getattr(self, "_read_task", None)
+        if proc is None or proc.returncode is not None or not self._initialized:
+            return False
+        if read_task is not None and read_task.done():
+            return False
+        return True
 
     @property
     def disabled_tools(self) -> set:

@@ -208,7 +208,7 @@ class EveryRaisedCodeIsDeclared(unittest.TestCase):
 
         The message is the part a caller can act on, so it has to survive.
         """
-        with self.assertRaises(AssertionError) as caught:
+        with self.assertRaises(ValueError) as caught:
             E.ToolError("NOT_A_CODE", "the pixels are fine, the write failed")
         self.assertIn("NOT_A_CODE", str(caught.exception))
         self.assertIn(
@@ -223,7 +223,7 @@ class EveryRaisedCodeIsDeclared(unittest.TestCase):
 
         Without this, deleting the validation would pass the test above.
         """
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             E.ToolError("NOT_A_CODE", "x")
 
     def test_a_declared_code_is_unaffected(self):

@@ -681,17 +681,33 @@ def _powershell(script: str, timeout: float = 30.0) -> str:
 
 def _powershell_json(script: str, timeout: float = 30.0) -> Any:
     raw = _powershell(f"$ProgressPreference='SilentlyContinue'; {script}", timeout)
+    text = raw.strip()
+    if not text:
+        return None
+    # Prefer whole-output JSON first (scalar/object/array). This avoids slicing a
+    # JSON object at a '[' inside a string value when extra text is absent.
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
     decoder = json.JSONDecoder()
-    # Scan for the first valid JSON value. Don't prefer '[' over '{': an object
-    # may contain '[' inside a string value. Also accept scalars (e.g. lone PID).
+    # Fallback: scan for the first complete JSON value (some hosts emit banners).
+    # Try object/array first, then scalars.
+    candidates: list[tuple[int, Any]] = []
     for i, ch in enumerate(raw):
         if ch not in '[{"-0123456789tfn':
             continue
         try:
-            value, _end = decoder.raw_decode(raw[i:])
-            return value
+            value, end = decoder.raw_decode(raw[i:])
+            candidates.append((i, value))
         except json.JSONDecodeError:
             continue
+    # Prefer dict/list values over scalar noise when mixed output exists.
+    for _i, value in candidates:
+        if isinstance(value, (dict, list)):
+            return value
+    if candidates:
+        return candidates[0][1]
     return None
 
 

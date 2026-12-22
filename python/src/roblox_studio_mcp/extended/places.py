@@ -258,7 +258,18 @@ def _http_get(
         request = urllib.request.Request(current, headers=headers)
         try:
             with opener.open(request, timeout=timeout) as response:
-                raw = response.read()
+                # Bound reads defensively (supports file-like mocks with/without size arg).
+                limit = 256 * 1024 * 1024 + 1
+                read = getattr(response, "read")
+                try:
+                    raw = read(limit)
+                except TypeError:
+                    raw = read()
+                if isinstance(raw, (bytes, bytearray)) and len(raw) > 256 * 1024 * 1024:
+                    raise PlaceDownloadError(
+                        SIZE_LIMIT,
+                        "place download exceeded 256MB safety limit for %s" % url,
+                    )
                 status = int(getattr(response, "status", 200) or 200)
                 encoding = str(response.headers.get("Content-Encoding") or "")
                 break

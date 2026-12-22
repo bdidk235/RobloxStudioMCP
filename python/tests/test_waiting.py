@@ -265,7 +265,7 @@ class TestErrorClassification(unittest.TestCase):
         self.assertIn(LUA_ERROR, ALL_CODES)
 
     def test_unknown_code_is_rejected_at_construction(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             ToolError("NOT_A_REAL_CODE", "nope")
 
     def test_error_serialises_with_code_and_data(self):

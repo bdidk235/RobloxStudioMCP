@@ -657,6 +657,9 @@ class _ConsoleWatch:
         for k in range(max_overlap, 0, -1):
             if previous[-k:] == current[:k]:
                 return current[k:]
+        # Heuristic: console kept tail but dropped an unknown head.
+        if len(current) < len(previous) and previous[-len(current):] == current:
+            return []
         # If no overlap, the buffer was replaced/truncated beyond recognition.
         return list(current)
 
@@ -759,8 +762,8 @@ async def run_tests(
         max_lines = int(max_lines)
     except (TypeError, ValueError):
         raise ToolError(INVALID_ARGUMENT, f"max_lines must be an integer, got {describe(max_lines)}.")
-    if max_lines < 0:
-        max_lines = 0
+    if max_lines < 0 or max_lines > 5000:
+        raise ToolError(INVALID_ARGUMENT, f"max_lines must be an integer between 0 and 5000, got {describe(max_lines)}.")
     missing: List[str] = []
     if test_paths:
         for path in test_paths:
@@ -768,6 +771,13 @@ async def run_tests(
                 await studio.script_read(path)
             except Exception as exc:
                 missing.append(f"{path}: {exc}")
+    # Missing scripts are a blocked precondition; don't enter play mode.
+    if missing:
+        return {
+            "passed": False,
+            "console_lines": [],
+            "errors": [f"Missing test script: {m}" for m in missing],
+        }
 
     await studio.start_play()
     try:
@@ -801,15 +811,14 @@ async def run_tests(
                 break
         lines = console_text.splitlines() if console_text else []
         errors = [line for line in lines if _is_error_line(line)]
-        passed = not errors and not missing
+        passed = not errors
         return {
             "passed": passed,
-            "console_lines": lines[-max_lines:] if (lines and max_lines > 0) else ([] if max_lines == 0 else lines),
-            "errors": errors + ([f"Missing test script: {m}" for m in missing] if missing else []),
+            "console_lines": lines[-max_lines:] if max_lines > 0 else [],
+            "errors": errors,
         }
     finally:
         await studio.stop_play()
-
 
 #: Verdict vocabulary for the playtest report. Kept as a tuple so the set is
 #: visible and a typo in a branch below is a test failure.
