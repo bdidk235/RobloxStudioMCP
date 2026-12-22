@@ -205,6 +205,24 @@ class Confinement(unittest.TestCase):
             else:
                 os.environ[ALLOW_OUTSIDE_ENV_VAR] = old
 
+    def test_allow_outside_still_enforces_size_cap(self):
+        """M-05: lifting confinement must not bypass MAX_FILE_BYTES."""
+        big = self.root / "big-outside.luau"
+        with open(big, "wb") as f:
+            f.truncate(MAX_FILE_BYTES + 1)
+        old = os.environ.get(ALLOW_OUTSIDE_ENV_VAR)
+        os.environ[ALLOW_OUTSIDE_ENV_VAR] = "1"
+        try:
+            with self.assertRaises(ToolError) as caught:
+                _confined(str(big))
+            self.assertEqual(caught.exception.code, SIZE_LIMIT)
+            self.assertEqual(caught.exception.data["limit"], MAX_FILE_BYTES)
+        finally:
+            if old is None:
+                os.environ.pop(ALLOW_OUTSIDE_ENV_VAR, None)
+            else:
+                os.environ[ALLOW_OUTSIDE_ENV_VAR] = old
+
     def test_a_per_call_opt_out_no_longer_exists(self):
         # The hole this file's successor closes: a model-settable boolean is
         # not confinement. Direct callers get a loud TypeError, never a gate
