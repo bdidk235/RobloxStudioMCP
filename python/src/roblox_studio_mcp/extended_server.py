@@ -416,7 +416,9 @@ async def _call_extended_write(
             f"Use \"\" to blank a script.",
         )
     class_name: Optional[str] = arguments.get("className")
-    create_if_missing: bool = arguments.get("create_if_missing", False)
+    create_if_missing = arguments.get("create_if_missing", False)
+    if not isinstance(create_if_missing, bool):
+        raise ToolError("INVALID_ARGUMENT", f"create_if_missing must be a boolean, got {describe(create_if_missing)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
 
     # The shared client is not closed here: the server owns it for its whole
@@ -455,6 +457,7 @@ async def _call_extended_update(
     # type checking, and a good example of why - the mismatch was invisible to
     # every runtime path here.
     edits: List[Dict[str, Any]] = []
+    allowed_edit_keys = {"old_string", "new_string", "replace_all", "oldString", "newString", "replaceAll"}
     for index, e in enumerate(edits_raw):
         # Each message names the offending index and shows the received value.
         # "Each edit must be {old_string, new_string}" is unactionable from a
@@ -465,6 +468,14 @@ async def _call_extended_update(
                 "INVALID_ARGUMENT",
                 f"edits[{index}] must be an object "
                 f"{{old_string, new_string}}, got {describe(e)}.",
+            )
+        unknown = sorted(set(e) - allowed_edit_keys)
+        if unknown:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"edits[{index}] has unknown key(s): {', '.join(unknown)}. "
+                f"Accepted: old_string, new_string, replace_all.",
+                unknown=unknown,
             )
         old_string = e.get("old_string", e.get("oldString"))
         new_string = e.get("new_string", e.get("newString"))
@@ -480,7 +491,12 @@ async def _call_extended_update(
                 f"edits[{index}].new_string must be a string "
                 f"(it may be \"\"), got {describe(new_string)}.",
             )
-        replace_all = bool(e.get("replace_all", e.get("replaceAll", False)))
+        replace_all = e.get("replace_all", e.get("replaceAll", False))
+        if not isinstance(replace_all, bool):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"edits[{index}].replace_all must be a boolean, got {describe(replace_all)}.",
+            )
         edits.append(
             {"old_string": old_string, "new_string": new_string, "replace_all": replace_all}
         )
@@ -1934,6 +1950,13 @@ async def _call_list_studios(
     refresh = bool(arguments.get("refresh", True))
     selector = arguments.get("resolve")
     if isinstance(selector, dict):
+        unknown = sorted(set(selector) - {"debug_id", "name", "place_id"})
+        if unknown:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"resolve has unknown key(s): {', '.join(unknown)}. Accepted: debug_id, name, place_id.",
+                unknown=unknown,
+            )
         result: Any = resolve(
             debug_id=selector.get("debug_id"),
             name=selector.get("name"),

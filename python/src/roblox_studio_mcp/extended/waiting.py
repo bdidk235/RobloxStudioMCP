@@ -170,7 +170,9 @@ def build_probe(condition: str) -> str:
     """
     return (
         "local ok, value = pcall(function()\n"
-        "  return (" + condition + ")\n"
+        "  return (\n"
+        "    " + condition + "\n"
+        "  )\n"
         "end)\n"
         "if not ok then return \"false\\tTHREW\\t\" .. tostring(value) end\n"
         "return tostring(value)\n"
