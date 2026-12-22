@@ -41,6 +41,7 @@ from typing import (
 )
 
 from .client import MCPClient
+from .errors import JSONRPCError
 from .extended.errors import ToolError, WITNESS_MISMATCH, classify, describe
 from .roblox import default_args, default_command, default_shell
 from .types import Tool
@@ -2331,6 +2332,15 @@ async def _handle_message(
             return
         try:
             base = await client.request("tools/list", params)
+        except JSONRPCError as exc:
+            _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+                }
+            )
+            return
         except Exception as exc:  # noqa: BLE001 - classified below
             _send(
                 {
@@ -2397,11 +2407,15 @@ async def _handle_message(
                 t for t in extended_dicts
                 if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
+        result_payload = {"tools": base_tools + extended_dicts}
+        next_cursor = base.get("nextCursor")
+        if next_cursor is not None:
+            result_payload["nextCursor"] = next_cursor
         _send(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],
-                "result": {"tools": base_tools + extended_dicts},
+                "result": result_payload,
             }
         )
         return
@@ -2515,6 +2529,13 @@ async def _handle_message(
         # Pass through to the underlying Studio MCP.
         try:
             result = await client.request("tools/call", params)
+        except JSONRPCError as exc:
+            _send({
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+            })
+            return
         except Exception as exc:  # noqa: BLE001 - classified below
             _send({
                 "jsonrpc": "2.0",

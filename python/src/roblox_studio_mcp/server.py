@@ -20,6 +20,7 @@ import sys
 from typing import Any, Dict, Iterable, Optional
 
 from .client import MCPClient
+from .errors import JSONRPCError
 from .roblox import default_args, default_command, default_shell
 
 
@@ -123,6 +124,16 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
             return
         try:
             result = await client.request(method, params)
+        except JSONRPCError as exc:
+            if has_id:
+                _send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+                    }
+                )
+            return
         except Exception as exc:  # noqa: BLE001 - surface as a JSON-RPC error
             if has_id:
                 _send(
@@ -173,6 +184,16 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
             return
         try:
             result = await client.request(method, params)
+        except JSONRPCError as exc:
+            if has_id:
+                _send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+                    }
+                )
+            return
         except Exception as exc:  # noqa: BLE001 - surface as a JSON-RPC error
             if has_id:
                 _send(
