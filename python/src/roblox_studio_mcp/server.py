@@ -58,6 +58,30 @@ async def serve(
 async def _relay_loop(client: MCPClient) -> None:
     loop = asyncio.get_running_loop()
     stdin = sys.stdin.buffer
+    pending: dict[Any, asyncio.Task[None]] = {}
+    send_lock = asyncio.Lock()
+
+    async def _send_locked(message: Dict[str, Any]) -> None:
+        async with send_lock:
+            _send(message)
+
+    async def _run_message(message: Dict[str, Any]) -> None:
+        try:
+            await _handle_message(client, message, send=_send_locked)
+        except asyncio.CancelledError:
+            # Cancellation is requested by notifications/cancelled. Do not emit
+            # a response for a cancelled request.
+            return
+        except Exception as exc:  # noqa: BLE001 - relay must survive handler bugs
+            if "id" in message:
+                await _send_locked(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": _error_payload(exc),
+                    }
+                )
+
     while True:
         raw = await loop.run_in_executor(None, stdin.readline)
         if not raw:
@@ -73,10 +97,41 @@ async def _relay_loop(client: MCPClient) -> None:
             # JSON-RPC requests are objects; ignore non-object noise rather than
             # crashing the relay.
             continue
-        await _handle_message(client, message)
+        method = message.get("method")
+        if method == "notifications/cancelled":
+            params = message.get("params")
+            if isinstance(params, dict):
+                req_id = params.get("requestId", params.get("id"))
+                task = pending.get(req_id)
+                if task is not None and not task.done():
+                    task.cancel()
+            continue
+        # Reap completed tasks opportunistically.
+        done_ids = [rid for rid, t in pending.items() if t.done()]
+        for rid in done_ids:
+            task = pending.pop(rid, None)
+            if task is not None and task.done() and not task.cancelled():
+                exc = task.exception()
+                if exc is not None:
+                    # Should not happen: _run_message catches Exception.
+                    pass
+        if "id" in message and method not in ("notifications/initialized", "notifications/cancelled"):
+            task = asyncio.create_task(_run_message(message))
+            pending[message["id"]] = task
+        else:
+            await _run_message(message)
+
+    # stdin closed: wait for in-flight request handlers to finish so their
+    # responses are emitted (matches pre-concurrency behavior where EOF was
+    # only observed after the current handler returned).
+    if pending:
+        await asyncio.gather(*pending.values(), return_exceptions=True)
 
 
-async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
+async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: Any = None) -> None:
+    async def _send_async(msg: Dict[str, Any]) -> None:
+        _send(msg)
+    send_fn = _send_async if send is None else send
     if not isinstance(message, dict) or "method" not in message:
         return  # not a request/notification; ignore
 
@@ -84,7 +139,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
     has_id = "id" in message
     if not isinstance(method, str):
         if has_id:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -95,7 +150,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
 
     if method == "initialize":
         if has_id:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -113,7 +168,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
 
     if method == "ping":
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "result": {}})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "result": {}})
         return
 
     if method == "tools/list":
@@ -152,7 +207,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
                     **result,
                     "tools": [t for t in result["tools"] if isinstance(t, dict) and t.get("name") not in disabled],
                 }
-            _send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "result": result})
         return
 
     if method == "tools/call":
@@ -205,11 +260,11 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any]) -> None:
                 )
             return
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "result": result})
         return
 
     if has_id:
-        _send(
+        await send_fn(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],

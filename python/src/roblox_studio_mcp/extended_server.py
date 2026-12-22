@@ -2347,8 +2347,14 @@ def _send(message: Dict[str, Any]) -> None:
 
 
 async def _handle_message(
-    client: MCPClient, message: Dict[str, Any]
+    client: MCPClient, message: Dict[str, Any], *, send: Any = None
 ) -> None:
+    if send is None:
+        async def _send_async(msg: Dict[str, Any]) -> None:
+            _send(msg)
+        send_fn = _send_async
+    else:
+        send_fn = send
     if not isinstance(message, dict) or "method" not in message:
         return
 
@@ -2356,19 +2362,19 @@ async def _handle_message(
     has_id = "id" in message
     if not isinstance(method, str):
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32600, "message": "Invalid Request: method must be a string"}})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32600, "message": "Invalid Request: method must be a string"}})
         return
     params = message.get("params")
     if params is None:
         params = {}
     if not isinstance(params, dict):
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
         return
 
     if method == "initialize":
         if has_id:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2386,7 +2392,7 @@ async def _handle_message(
 
     if method == "ping":
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "result": {}})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "result": {}})
         return
 
     if method == "tools/list":
@@ -2395,7 +2401,7 @@ async def _handle_message(
         try:
             base = await client.request("tools/list", params)
         except JSONRPCError as exc:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2404,7 +2410,7 @@ async def _handle_message(
             )
             return
         except Exception as exc:  # noqa: BLE001 - classified below
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2413,7 +2419,7 @@ async def _handle_message(
             )
             return
         if not isinstance(base, dict):
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2475,7 +2481,7 @@ async def _handle_message(
         next_cursor = base.get("nextCursor")
         if next_cursor is not None:
             result_payload["nextCursor"] = next_cursor
-        _send(
+        await send_fn(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],
@@ -2489,7 +2495,7 @@ async def _handle_message(
             return
         name = (params or {}).get("name")
         if not isinstance(name, str):
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2501,7 +2507,7 @@ async def _handle_message(
         if arguments is None:
             arguments = {}
         if not isinstance(arguments, dict):
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2515,7 +2521,7 @@ async def _handle_message(
         # extended-name priority below rather than racing it.
         disabled = _disabled_tool_names(client)
         if name in disabled:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2532,7 +2538,7 @@ async def _handle_message(
             try:
                 _reject_unknown_arguments(name, arguments)
             except ToolError as exc:
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
@@ -2541,13 +2547,13 @@ async def _handle_message(
             try:
                 result = await _EXTENDED_HANDLERS[name](client, arguments)
             except Exception as exc:  # noqa: BLE001 - classified below
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
                 })
                 return
-            _send(
+            await send_fn(
                 {"jsonrpc": "2.0", "id": message["id"], "result": result}
             )
             return
@@ -2583,7 +2589,7 @@ async def _handle_message(
                 # skips the call path is a test that cannot see this class of bug.
                 await guard(client, arguments, guard_notes)
             except ToolError as exc:
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
@@ -2594,14 +2600,14 @@ async def _handle_message(
         try:
             result = await client.request("tools/call", params)
         except JSONRPCError as exc:
-            _send({
+            await send_fn({
                 "jsonrpc": "2.0",
                 "id": message["id"],
                 "error": {"code": exc.code, "message": exc.message, "data": exc.data},
             })
             return
         except Exception as exc:  # noqa: BLE001 - classified below
-            _send({
+            await send_fn({
                 "jsonrpc": "2.0",
                 "id": message["id"],
                 "error": _error_payload(exc),
@@ -2620,13 +2626,13 @@ async def _handle_message(
         if guard_notes:
             result = dict(result or {})
             result["proxy_note"] = list(guard_notes)
-        _send(
+        await send_fn(
             {"jsonrpc": "2.0", "id": message["id"], "result": result}
         )
         return
 
     if has_id:
-        _send(
+        await send_fn(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],
@@ -2636,6 +2642,69 @@ async def _handle_message(
                 },
             }
         )
+
+
+async def _relay_loop(client: MCPClient) -> None:
+    loop = asyncio.get_running_loop()
+    stdin = sys.stdin.buffer
+    pending: dict[Any, asyncio.Task[None]] = {}
+    send_lock = asyncio.Lock()
+
+    async def _send_locked(message: Dict[str, Any]) -> None:
+        async with send_lock:
+            _send(message)
+
+    async def _run_message(message: Dict[str, Any]) -> None:
+        try:
+            await _handle_message(client, message, send=_send_locked)
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:  # noqa: BLE001
+            if "id" in message:
+                await _send_locked(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": _error_payload(exc),
+                    }
+                )
+
+    while True:
+        raw = await loop.run_in_executor(None, stdin.readline)
+        if not raw:
+            break
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(message, dict):
+            continue
+        method = message.get("method")
+        if method == "notifications/cancelled":
+            params = message.get("params")
+            if isinstance(params, dict):
+                req_id = params.get("requestId", params.get("id"))
+                task = pending.get(req_id)
+                if task is not None and not task.done():
+                    task.cancel()
+            continue
+        done_ids = [rid for rid, t in pending.items() if t.done()]
+        for rid in done_ids:
+            pending.pop(rid, None)
+        if "id" in message and method not in ("notifications/initialized", "notifications/cancelled"):
+            task = asyncio.create_task(_run_message(message))
+            pending[message["id"]] = task
+        else:
+            await _run_message(message)
+
+    # stdin closed: wait for in-flight request handlers to finish so their
+    # responses are emitted (matches pre-concurrency behavior where EOF was
+    # only observed after the current handler returned).
+    if pending:
+        await asyncio.gather(*pending.values(), return_exceptions=True)
 
 
 async def serve(
@@ -2662,20 +2731,7 @@ async def serve(
         await client.connect()
 
     try:
-        loop = asyncio.get_running_loop()
-        stdin = sys.stdin.buffer
-        while True:
-            raw = await loop.run_in_executor(None, stdin.readline)
-            if not raw:
-                break
-            line = raw.decode("utf-8", errors="replace").strip()
-            if not line:
-                continue
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            await _handle_message(client, message)
+        await _relay_loop(client)
     finally:
         if owns_client:
             await client.close()
