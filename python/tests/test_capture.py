@@ -538,6 +538,29 @@ class TestSavePathConfinement(unittest.IsolatedAsyncioTestCase):
         finally:
             os.remove(outside)
 
+    async def test_outside_root_directory_is_refused_before_capture_and_write(self):
+        """H-03: existing outside-root directory must be refused before capture/write."""
+
+        class ExplodingStudio:
+            async def call(self, name, arguments=None):
+                raise AssertionError(
+                    f"Studio was contacted before save_path validation: {name}"
+                )
+
+        with tempfile.TemporaryDirectory(suffix="-rbxcapture-outside-dir") as outside_dir:
+            self.assertNotEqual(
+                os.path.commonpath(
+                    [os.path.realpath(outside_dir), os.path.realpath(os.getcwd())]
+                ),
+                os.path.realpath(os.getcwd()),
+            )
+            before = set(os.listdir(outside_dir))
+            with self.assertRaises(ToolError) as ctx:
+                await capture_png(ExplodingStudio(), save_path=outside_dir)
+            self.assertEqual(ctx.exception.code, "CAPABILITY_DENIED")
+            after = set(os.listdir(outside_dir))
+            self.assertEqual(after, before, "no temp/scratch file may be created outside root")
+
 
 class TestSavePathThroughDispatch(unittest.TestCase):
     """The real JSON-RPC entry point, not ``capture_png``.
