@@ -294,6 +294,18 @@ class TestUpdater(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.skipped_ambiguous, [])
         self.assertEqual(studio.files["game.S.A"], "bar bar bar")
 
+    async def test_replace_all_overlapping_pattern_is_non_overlapping(self):
+        """H-12: overlapping matches must not corrupt previously inserted text."""
+        studio = FakeStudio(files={"game.S.A": "aaa"})
+        result = await update_script(
+            studio,
+            "game.S.A",
+            [{"old_string": "aa", "new_string": "bc", "replace_all": True}],
+        )
+        self.assertEqual(result.updated, [0])
+        # Non-overlapping left-to-right: first "aa" -> "bc", remaining "a" stays.
+        self.assertEqual(studio.files["game.S.A"], "bca")
+
     async def test_replace_all_camel_case_alias(self):
         studio = FakeStudio(files={"game.S.A": "a,a,a"})
         result = await update_script(
