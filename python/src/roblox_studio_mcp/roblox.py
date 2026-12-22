@@ -100,6 +100,15 @@ class RobloxStudio:
         asyncio.run(main())
     """
 
+    @staticmethod
+    def _normalize_studio_id(studio_id: Optional[str]) -> Optional[str]:
+        if studio_id is None:
+            return None
+        if not isinstance(studio_id, str):
+            return studio_id
+        normalized = studio_id.strip()
+        return normalized or None
+
     def __init__(
         self,
         client: MCPClient,
@@ -108,7 +117,7 @@ class RobloxStudio:
         _is_singleton: bool = False,
     ) -> None:
         self._client = client
-        self._studio_id = studio_id
+        self._studio_id = self._normalize_studio_id(studio_id)
         self._tools: Dict[str, Tool] = {}
         self._is_singleton = _is_singleton
 
@@ -193,7 +202,7 @@ class RobloxStudio:
 
     def set_studio_id(self, studio_id: Optional[str]) -> None:
         """Point this client at a different Studio instance (public setter)."""
-        self._studio_id = studio_id
+        self._studio_id = self._normalize_studio_id(studio_id)
 
     def invalidate_cache(self) -> None:
         """Forget cached ``list_tools`` results so the next call re-fetches."""
@@ -371,13 +380,14 @@ class RobloxStudio:
         args = dict(arguments or {})
         used_pinned = False
 
-        if "studio_id" not in args:
+        explicit = args.get("studio_id") if "studio_id" in args else None
+        if "studio_id" not in args or explicit is None or (isinstance(explicit, str) and not explicit.strip()):
             try:
                 tool = await self.get_tool(name)
             except MCPToolError:
                 tool = None
             if tool is None or tool.has_parameter("studio_id"):
-                used_pinned = self._studio_id is not None
+                used_pinned = bool(self._studio_id)
                 args["studio_id"] = await self.resolve_studio_id()
 
         try:
@@ -465,17 +475,22 @@ def default_args() -> List[str]:
 # --------------------------------------------------------------------------- #
 _singleton: Optional["RobloxStudio"] = None
 _singleton_lock: Optional["asyncio.Lock"] = None
+_singleton_lock_loop: Optional[int] = None
 
 
 def _get_lock() -> "asyncio.Lock":
     """Return the process-wide async lock, creating it lazily.
 
     Lazily created so importing this module outside a running event loop
-    never binds an asyncio.Lock to the wrong loop.
+    never binds an asyncio.Lock to the wrong loop. Recreated when the
+    event loop changes (e.g. multiple asyncio.run() calls).
     """
-    global _singleton_lock
-    if _singleton_lock is None:
+    global _singleton_lock, _singleton_lock_loop
+    loop = asyncio.get_running_loop()
+    loop_id = id(loop)
+    if _singleton_lock is None or _singleton_lock_loop != loop_id:
         _singleton_lock = asyncio.Lock()
+        _singleton_lock_loop = loop_id
     return _singleton_lock
 
 
@@ -501,9 +516,28 @@ async def get_singleton(
     """
     global _singleton
     async with _get_lock():
-        if _singleton is None or not _singleton.client.is_connected:
-            _singleton = await RobloxStudio.connect(studio_id=studio_id, singleton=False, **kwargs)
-            _singleton._is_singleton = True
+        stale = False
+        current = _singleton
+        current_loop_id = id(asyncio.get_running_loop())
+        normalized_studio_id = RobloxStudio._normalize_studio_id(studio_id)
+        if current is not None:
+            # A singleton bound to a different/closed loop cannot be reused safely.
+            try:
+                stale = not current.client.is_connected
+                current_loop = getattr(current, "_loop_id", None)
+                if current_loop != current_loop_id:
+                    stale = True
+            except Exception:
+                stale = True
+        if current is None or stale:
+            # Drop stale ref before reconnect so a failed connect does not leave
+            # a dead singleton behind.
+            if current is not None and _singleton is current:
+                _singleton = None
+            fresh = await RobloxStudio.connect(studio_id=normalized_studio_id, singleton=False, **kwargs)
+            fresh._is_singleton = True
+            fresh._loop_id = current_loop_id
+            _singleton = fresh
             # The shared connection is deliberately *not* closed by __aexit__,
             # so without this a script that ends on the singleton path leaves
             # the proxy child alive into interpreter shutdown (plus the closed-
@@ -512,11 +546,12 @@ async def get_singleton(
             # getattr: test doubles stand in for RobloxStudio here without a
             # real client, and there is no child to reap for those.
             _arm_singleton_reaper(getattr(_singleton, "_client", None))
-        elif studio_id and _singleton.studio_id != studio_id:
+            return _singleton
+        elif normalized_studio_id and current.studio_id != normalized_studio_id:
             # Caller wants a different Studio target: re-point the shared
             # instance instead of spawning a second proxy process.
-            _singleton.set_studio_id(studio_id)
-        return _singleton
+            current.set_studio_id(normalized_studio_id)
+        return current
 
 
 async def close_singleton() -> None:

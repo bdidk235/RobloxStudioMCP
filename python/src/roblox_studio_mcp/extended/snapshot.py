@@ -93,7 +93,7 @@ local MAX_DEPTH = __DEPTH__
 local function esc(s)
   return (tostring(s):gsub("[\\%c]", function(c)
     if c == "\\" then return "\\\\" end
-    return "\\" .. string.byte(c)
+    return string.format("\\%03d", string.byte(c))
   end))
 end
 -- The per-instance identity. `GetDebugId()` is readable for every instance
@@ -111,8 +111,12 @@ end
 local function resolve(spec)
   local cur = game
   local prefix = "game"
+  local first = true
   for part in spec:gmatch("[^%.]+") do
-    if part ~= "game" then
+    if first and part == "game" then
+      first = false
+    else
+      first = false
       local nxt = cur:FindFirstChild(part)
       if nxt == nil then return nil, nil end
       cur = nxt
@@ -185,7 +189,7 @@ def validate_root_path(path: str) -> str:
             not rooted at ``game``, or contains anything but dot-separated
             Luau identifiers.
     """
-    if not isinstance(path, str) or not path:
+    if not isinstance(path, str) or not path or path != path.strip() or any(c in path for c in "\n\r\t"):
         raise ToolError(
             INVALID_ARGUMENT,
             "path must be a non-empty string like 'game.Workspace'; got %s."

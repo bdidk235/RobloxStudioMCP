@@ -160,6 +160,22 @@ def _confined(file_path: str) -> Path:
         ) from exc
 
     if confinement_allows_outside():
+        # Confinement is lifted by operator policy, but size/is-file guards still apply.
+        if resolved.exists() and not resolved.is_file():
+            raise ToolError(
+                CAPABILITY_DENIED,
+                f"file_path is not a file: {describe(str(resolved))}. These tools read files; directories and special files are refused.",
+                path=str(resolved),
+            )
+        if resolved.exists() and resolved.is_file():
+            size = resolved.stat().st_size
+            if size > MAX_FILE_BYTES:
+                raise ToolError(
+                    SIZE_LIMIT,
+                    f"file is {size:,} bytes, over the {MAX_FILE_BYTES:,}-byte limit for this tool. Split it, or narrow the path to part of it.",
+                    size=size,
+                    limit=MAX_FILE_BYTES,
+                )
         return resolved
 
     if not resolved.is_relative_to(root):

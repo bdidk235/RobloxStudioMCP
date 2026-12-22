@@ -53,7 +53,7 @@ _GAME_TREE_PREFIX = "game."
 # The regex admits only dot-separated Luau identifiers, so anything with
 # whitespace or a newline is refused outright, with the received value in
 # the error. INVALID_ARGUMENT throughout, matching the existing vocabulary.
-_GAME_TREE_PATH_RE = re.compile(r"^game(\.[A-Za-z_][A-Za-z0-9_]*)+$")
+_GAME_TREE_PATH_RE = re.compile(r"\Agame(\.[A-Za-z_][A-Za-z0-9_]*)+\Z")
 
 
 def validate_game_tree_path(path: str, *, field: str) -> str:

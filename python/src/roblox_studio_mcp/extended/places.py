@@ -279,6 +279,7 @@ def _http_get(
                 new_host = (urllib.parse.urlsplit(next_url).hostname or "").lower()
                 if old_host != new_host:
                     headers.pop("Cookie", None)
+                    cookie = None
                 current = next_url
                 continue
             try:

@@ -367,8 +367,6 @@ class MCPClient:
             "deadline": now + self.timeout,
             "until": now + MAX_REQUEST_SECONDS,
         }
-        self._pending[request_id] = future
-        self._deadlines[request_id] = state
 
         message: Dict[str, Any] = {"jsonrpc": "2.0", "id": request_id, "method": method}
         # Echo the id as the progress token so a server that supports progress
@@ -378,15 +376,15 @@ class MCPClient:
             "_meta", {"progressToken": request_id}
         )
 
+        self._pending[request_id] = future
+        self._deadlines[request_id] = state
         try:
-            await self._send(message)
-        except Exception:
-            self._pending.pop(request_id, None)
-            self._deadlines.pop(request_id, None)
-            if not future.done():
-                future.cancel()
-            raise
-        try:
+            try:
+                await self._send(message)
+            except Exception:
+                if not future.done():
+                    future.cancel()
+                raise
             while True:
                 # The earlier of the movable deadline and the hard ceiling. A
                 # notification that arrives after `until` cannot buy more time,
@@ -575,11 +573,16 @@ class MCPClient:
     async def _drain_stderr(self) -> None:
         proc = self._require_connected()
         assert proc.stderr is not None
-        while True:
-            raw = await _readline_unbounded(proc.stderr, self._stderr_buf)
-            if not raw:
-                break
-            self._stderr_lines.append(raw.decode("utf-8", errors="replace").rstrip())
+        try:
+            while True:
+                raw = await _readline_unbounded(proc.stderr, self._stderr_buf)
+                if not raw:
+                    break
+                self._stderr_lines.append(raw.decode("utf-8", errors="replace").rstrip())
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - keep draining failures visible
+            self._stderr_lines.append(f"stderr drain stopped: {exc!r}")
 
     def _fail_all_pending(self, exc: Exception) -> None:
         for future in list(self._pending.values()):

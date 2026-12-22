@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from typing import Any, Dict, Iterable, Optional
 
@@ -209,8 +210,12 @@ def _send(message: Dict[str, Any]) -> None:
 
 
 def main() -> None:
+    disabled_env = os.environ.get("ROBLOX_STUDIO_MCP_DISABLED_TOOLS")
+    disabled = None
+    if disabled_env is not None:
+        disabled = [s.strip() for s in disabled_env.split(",") if s.strip()]
     try:
-        asyncio.run(serve())
+        asyncio.run(serve(disabled_tools=disabled))
     except KeyboardInterrupt:
         pass
 

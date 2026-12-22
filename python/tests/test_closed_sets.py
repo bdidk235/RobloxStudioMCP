@@ -294,14 +294,18 @@ class ActionEnumsAreHandled(unittest.TestCase):
             handled = set(re.findall(r'action\s*==\s*"([a-z_]+)"', body))
             fallthrough = "unknown action" in body.lower()
             missing = set(action["enum"]) - handled
+            # Every advertised action must be handled by name. A fallthrough is fine
+            # only as a defensive backstop; it must not excuse missing handlers.
+            self.assertEqual(
+                missing, set(),
+                "%s advertises actions it does not handle: %s%s" % (
+                    tool.name,
+                    sorted(missing),
+                    " (handler also has fallthrough)" if fallthrough else "",
+                ),
+            )
             if fallthrough:
-                # Fallthrough is fine, but the enum must still be real/used.
                 self.assertTrue(handled, "%s has action fallthrough but no handled actions" % tool.name)
-            else:
-                self.assertEqual(
-                    missing, set(),
-                    "%s advertises actions it does not handle: %s" % (tool.name, sorted(missing)),
-                )
         self.assertTrue(saw_action_tool, "no extended tool exposed an action enum; test would be vacuous")
 
 

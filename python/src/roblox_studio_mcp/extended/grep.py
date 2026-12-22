@@ -158,10 +158,14 @@ def _under_root(path: str, root: str) -> bool:
 
     The relay ignores filtering entirely: called with `root_path` set to
     ReplicatedStorage it returned Workspace and ServerScriptService hits as
-    well, so the filter has to happen here. Both sides are compared in the
-    relay's own form - `Workspace.Folder.Script`, with no `game.` prefix.
+    well, so the filter has to happen here. Compare in both game. and
+    non-game. forms because relays have returned either shape.
     """
-    return path == root or path.startswith(root + ".")
+    def norm(p: str) -> str:
+        return p[5:] if p.startswith("game.") else p
+    p = norm(path)
+    r = norm(root)
+    return p == r or p.startswith(r + ".")
 
 
 async def _fill_excerpts(
@@ -294,7 +298,7 @@ async def extended_script_grep(
     # The relay ignores this argument, so the filter is applied below against
     # the paths it actually returns - measured 2026-12-03: a root of
     # ReplicatedStorage still answered with Workspace hits.
-    root = root_path[len("game."):] if root_path and root_path.startswith("game.") else root_path
+    root = root_path  # keep original; _under_root normalizes game. prefix
 
     raw_result = await studio.call("script_grep", raw_kwargs)
     hits = _as_hit_dicts(_parse_grep_raw(raw_result.text()))

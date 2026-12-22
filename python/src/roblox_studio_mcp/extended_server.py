@@ -1140,56 +1140,36 @@ async def _call_watch_output(
 
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
-    # Key by the resolved Studio, never by the call shape. An omitted pin must
-    # share the explicit pin's cursor: keying it "default" gives one Studio two
-    # cursors (the second poll re-reports everything), and when that Studio
-    # closes, the "default" cursor migrates to whatever attaches next and
-    # silently skips its earlier lines. Ids are re-minted per restart, so a new
-    # id correctly starts a fresh cursor on a new console.
-    resolved = studio_id or await studio.resolve_studio_id()
-    result = await watch_output(studio, watch_state=get_watch_state(resolved))
-
-    # `watch_output` returns `new_lines` as a real list, already split by the
-    # watch, so there is nothing to split here.
-    #
-    # This previously read `result["text"]` - a key this dict does not have. Its
-    # keys are `new_lines`, `total_lines` and `last_line`. `dict.get` returned the
-    # `""` default, the split produced no lines, and the tool returned
-    # `{"returned": 0, "total_seen": 0}` on **every call** while reporting
-    # `isError: false`. Live confirmation: `total_seen: 0` with a real console
-    # behind it. It survived because the only test on this tool asserted its
-    # *description*.
-    #
-    # The literal-`\n` split is kept below for the raw-client shape, which is
-    # the case the original comment was written for: the console arrives as ONE
-    # line with literal escapes, so splitting on a real newline finds nothing.
-    raw_lines = result.get("new_lines")
-    if isinstance(raw_lines, list):
-        lines = [str(ln) for ln in raw_lines if str(ln).strip()]
-    else:
-        lines = [ln for ln in str(result.get("text", "")).split("\\n") if ln.strip()]
 
     pattern = arguments.get("pattern")
-    matched = lines
-    if pattern:
+    rx = None
+    if pattern is not None:
+        if not isinstance(pattern, str):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"pattern must be a string, got {describe(pattern)}.",
+            )
         try:
-            rx = re.compile(str(pattern))
+            rx = re.compile(pattern)
         except re.error as exc:
             raise ToolError("INVALID_ARGUMENT", f"bad pattern: {exc}") from None
-        matched = [ln for ln in lines if rx.search(ln)]
 
-    # `or 200` would treat a requested 0 as absent, because 0 is falsy, and
-    # silently return 200 lines to a caller who asked for none. An explicit
-    # `is None` test is the difference between an honest default and a default
-    # in disguise - which is the same defect request P0.2a is about, reached
-    # from the other direction.
     raw_cap = arguments.get("max_lines")
-    try:
-        cap = 200 if raw_cap is None else int(raw_cap)
-    except (TypeError, ValueError):
+    if raw_cap is None:
+        cap = 200
+    elif isinstance(raw_cap, bool):
         raise ToolError(
-            "INVALID_ARGUMENT", f"max_lines must be an integer, got {describe(raw_cap)}"
-        ) from None
+            "INVALID_ARGUMENT",
+            f"max_lines must be an integer, got {describe(raw_cap)}",
+        )
+    else:
+        try:
+            cap = int(raw_cap)
+        except (TypeError, ValueError):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"max_lines must be an integer, got {describe(raw_cap)}",
+            ) from None
     if cap < 1:
         # Says what to send instead: 0 means "no lines" and is refused on
         # purpose, because the falsy-default bug it used to trigger returned
@@ -1199,6 +1179,30 @@ async def _call_watch_output(
             f"max_lines must be at least 1, got {describe(raw_cap)}. "
             f"Omit it for the default of 200.",
         )
+
+    # Key by the resolved Studio, never by the call shape. An omitted pin must
+    # share the explicit pin's cursor: keying it "default" gives one Studio two
+    # cursors (the second poll re-reports everything), and when that Studio
+    # closes, the "default" cursor migrates to whatever attaches next and
+    # silently skips its earlier lines. Ids are re-minted per restart, so a new
+    # id correctly starts a fresh cursor on a new console.
+    if isinstance(studio_id, str):
+        studio_id = studio_id.strip() or None
+    resolved = studio_id or await studio.resolve_studio_id()
+    studio.set_studio_id(resolved)
+    result = await watch_output(studio, watch_state=get_watch_state(resolved))
+
+    # `watch_output` returns `new_lines` as a real list, already split by the
+    # watch, so there is nothing to split here.
+    raw_lines = result.get("new_lines")
+    if isinstance(raw_lines, list):
+        lines = [str(ln) for ln in raw_lines if str(ln).strip()]
+    else:
+        lines = [ln for ln in str(result.get("text", "")).split("\\n") if ln.strip()]
+
+    matched = lines
+    if rx is not None:
+        matched = [ln for ln in lines if rx.search(ln)]
     shown = matched[-cap:]
 
     return {
@@ -1219,8 +1223,31 @@ async def _call_run_tests(
 ) -> Dict[str, Any]:
     from .extended.extensions import run_tests
 
-    test_paths: Optional[List[str]] = arguments.get("test_paths")
-    wait_seconds: float = float(arguments.get("wait_seconds", 2.0))
+    test_paths = arguments.get("test_paths")
+    if test_paths is not None:
+        if not isinstance(test_paths, list) or not all(isinstance(p, str) and p for p in test_paths):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"test_paths must be a list of non-empty strings, got {describe(test_paths)}.",
+            )
+    raw_wait = arguments.get("wait_seconds", 2.0)
+    if isinstance(raw_wait, bool):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        )
+    try:
+        wait_seconds = float(raw_wait)
+    except (TypeError, ValueError):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        ) from None
+    if wait_seconds < 0:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be >= 0, got {describe(raw_wait)}.",
+        )
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await run_tests(studio, test_paths=test_paths, wait_seconds=wait_seconds)
@@ -1236,15 +1263,73 @@ async def _call_playtest_report(
     """A machine-readable verdict report over the existing play-test run."""
     from .extended.extensions import playtest_report
 
+    test_paths = arguments.get("test_paths")
+    if test_paths is not None:
+        if not isinstance(test_paths, list) or not all(isinstance(p, str) and p for p in test_paths):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"test_paths must be a list of non-empty strings, got {describe(test_paths)}.",
+            )
+    targets = arguments.get("targets")
+    raw_attempts = arguments.get("attempts", 1)
+    if isinstance(raw_attempts, bool) or not isinstance(raw_attempts, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"attempts must be an integer, got {describe(raw_attempts)}.",
+        )
+    attempts = raw_attempts
+    if attempts < 1:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"attempts must be >= 1, got {describe(raw_attempts)}.",
+        )
+    raw_wait = arguments.get("wait_seconds", 2.0)
+    if isinstance(raw_wait, bool):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        )
+    try:
+        wait_seconds = float(raw_wait)
+    except (TypeError, ValueError):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        ) from None
+    if wait_seconds < 0:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be >= 0, got {describe(raw_wait)}.",
+        )
+    raw_timeout = arguments.get("timeout_seconds")
+    timeout_seconds = None
+    if raw_timeout is not None:
+        if isinstance(raw_timeout, bool):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            )
+        try:
+            timeout_seconds = float(raw_timeout)
+        except (TypeError, ValueError):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            ) from None
+        if timeout_seconds <= 0:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            )
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     report = await playtest_report(
         studio,
-        test_paths=arguments.get("test_paths"),
-        targets=arguments.get("targets"),
-        attempts=arguments.get("attempts", 1),
-        wait_seconds=arguments.get("wait_seconds", 2.0),
-        timeout_seconds=arguments.get("timeout_seconds"),
+        test_paths=test_paths,
+        targets=targets,
+        attempts=attempts,
+        wait_seconds=wait_seconds,
+        timeout_seconds=timeout_seconds,
     )
     return {
         "content": [{"type": "text", "text": json.dumps(report, indent=2)}],
@@ -2255,12 +2340,23 @@ async def _handle_message(
                 }
             )
             return
+        if not isinstance(base, dict):
+            _send(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32603, "message": "Invalid upstream tools/list result: expected object"},
+                }
+            )
+            return
         # Steer callers toward the extended tools: append a note to the relayed
         # tools that have a better equivalent, so the choice happens in the one
         # place it is made. `_STEERS` is mirrored in `contract/tools.json` and the
         # suite asserts the two agree, because a drift here is a model using the
         # worse tool forever and nothing anywhere reports it.
-        base_tools = base.get("tools") or []
+        base_tools = base.get("tools")
+        if not isinstance(base_tools, list):
+            base_tools = []
         annotated = []
         for t in base_tools:
             steer = (
@@ -2294,10 +2390,12 @@ async def _handle_message(
         disabled = _disabled_tool_names(client)
         if disabled:
             base_tools = [
-                t for t in base_tools if t.get("name") not in disabled
+                t for t in base_tools
+                if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
             extended_dicts = [
-                t for t in extended_dicts if t.get("name") not in disabled
+                t for t in extended_dicts
+                if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
         _send(
             {
