@@ -676,6 +676,7 @@ class _ConsoleWatch:
 # Persistent watch states keyed by studio target, so the MCP server tool
 # (which gets a fresh call each time) still returns only *new* lines.
 _WATCH_STATES: Dict[str, _ConsoleWatch] = {}
+_MAX_WATCH_STATES = 128
 
 
 def get_watch_state(key: str = "default") -> _ConsoleWatch:
@@ -684,6 +685,12 @@ def get_watch_state(key: str = "default") -> _ConsoleWatch:
     if watch is None:
         watch = _ConsoleWatch()
         _WATCH_STATES[key] = watch
+        # Bound growth across many studio ids/restarts (L-12 residual).
+        while len(_WATCH_STATES) > _MAX_WATCH_STATES:
+            oldest = next(iter(_WATCH_STATES))
+            if oldest == key:
+                break
+            del _WATCH_STATES[oldest]
     return watch
 
 

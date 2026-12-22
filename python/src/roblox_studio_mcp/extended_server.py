@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import re
 import sys
@@ -628,7 +629,9 @@ _EXTENDED_TOOLS.extend(
                     "max_lines": {
                         "type": "integer",
                         "default": 200,
-                        "description": "Cap on returned lines, keeping the newest.",
+                        "minimum": 1,
+                        "maximum": 5000,
+                        "description": "Cap on returned lines (1-5000), keeping the newest.",
                     },
                     "studio_id": {
                         "type": "string",
@@ -1136,10 +1139,18 @@ async def _call_insert_asset(
     from .extended.extensions import insert_asset_from_file
 
     file_path: str = _require_str(arguments, "file_path")
-    file_type: str = arguments.get("file_type", "script")
-    asset_name: Optional[str] = arguments.get("asset_name")
-    parent_path: str = arguments.get("parent_path", "game.Workspace")
-    className: str = arguments.get("className", "Script")
+    file_type = arguments.get("file_type", "script")
+    if not isinstance(file_type, str):
+        raise ToolError("INVALID_ARGUMENT", f"file_type must be a string, got {describe(file_type)}.")
+    asset_name = arguments.get("asset_name")
+    if asset_name is not None and not isinstance(asset_name, str):
+        raise ToolError("INVALID_ARGUMENT", f"asset_name must be a string, got {describe(asset_name)}.")
+    parent_path = arguments.get("parent_path", "game.Workspace")
+    if not isinstance(parent_path, str):
+        raise ToolError("INVALID_ARGUMENT", f"parent_path must be a string, got {describe(parent_path)}.")
+    className = arguments.get("className", "Script")
+    if not isinstance(className, str):
+        raise ToolError("INVALID_ARGUMENT", f"className must be a string, got {describe(className)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await insert_asset_from_file(
@@ -1196,26 +1207,21 @@ async def _call_watch_output(
     raw_cap = arguments.get("max_lines")
     if raw_cap is None:
         cap = 200
-    elif isinstance(raw_cap, bool):
+    elif isinstance(raw_cap, bool) or not isinstance(raw_cap, int):
         raise ToolError(
             "INVALID_ARGUMENT",
             f"max_lines must be an integer, got {describe(raw_cap)}",
         )
     else:
-        try:
-            cap = int(raw_cap)
-        except (TypeError, ValueError):
-            raise ToolError(
-                "INVALID_ARGUMENT",
-                f"max_lines must be an integer, got {describe(raw_cap)}",
-            ) from None
-    if cap < 1:
+        cap = raw_cap
+    if cap < 1 or cap > 5000:
         # Says what to send instead: 0 means "no lines" and is refused on
         # purpose, because the falsy-default bug it used to trigger returned
-        # 200 lines to a caller who asked for none.
+        # 200 lines to a caller who asked for none.  The upper bound keeps a
+        # single poll from materialising an unbounded in-memory copy.
         raise ToolError(
             "INVALID_ARGUMENT",
-            f"max_lines must be at least 1, got {describe(raw_cap)}. "
+            f"max_lines must be between 1 and 5000, got {describe(raw_cap)}. "
             f"Omit it for the default of 200.",
         )
 
@@ -1225,6 +1231,8 @@ async def _call_watch_output(
     # closes, the "default" cursor migrates to whatever attaches next and
     # silently skips its earlier lines. Ids are re-minted per restart, so a new
     # id correctly starts a fresh cursor on a new console.
+    if studio_id is not None and not isinstance(studio_id, str):
+        raise ToolError("INVALID_ARGUMENT", f"studio_id must be a string, got {describe(studio_id)}.")
     if isinstance(studio_id, str):
         studio_id = studio_id.strip() or None
     resolved = studio_id or await studio.resolve_studio_id()
@@ -1282,10 +1290,10 @@ async def _call_run_tests(
             "INVALID_ARGUMENT",
             f"wait_seconds must be a number, got {describe(raw_wait)}.",
         ) from None
-    if wait_seconds < 0:
+    if not math.isfinite(wait_seconds) or wait_seconds < 0 or wait_seconds > 120:
         raise ToolError(
             "INVALID_ARGUMENT",
-            f"wait_seconds must be >= 0, got {describe(raw_wait)}.",
+            f"wait_seconds must be between 0 and 120, got {describe(raw_wait)}.",
         )
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
@@ -1335,10 +1343,10 @@ async def _call_playtest_report(
             "INVALID_ARGUMENT",
             f"wait_seconds must be a number, got {describe(raw_wait)}.",
         ) from None
-    if wait_seconds < 0:
+    if not math.isfinite(wait_seconds) or wait_seconds < 0 or wait_seconds > 120:
         raise ToolError(
             "INVALID_ARGUMENT",
-            f"wait_seconds must be >= 0, got {describe(raw_wait)}.",
+            f"wait_seconds must be between 0 and 120, got {describe(raw_wait)}.",
         )
     raw_timeout = arguments.get("timeout_seconds")
     timeout_seconds = None
@@ -1355,7 +1363,7 @@ async def _call_playtest_report(
                 "INVALID_ARGUMENT",
                 f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
             ) from None
-        if timeout_seconds <= 0:
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ToolError(
                 "INVALID_ARGUMENT",
                 f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
@@ -1470,6 +1478,7 @@ async def _call_wait_for(
     elif (
         isinstance(raw_timeout, bool)
         or not isinstance(raw_timeout, (int, float))
+        or not math.isfinite(float(raw_timeout))
         or not raw_timeout > 0
     ):
         raise ToolError(
@@ -1895,7 +1904,13 @@ async def _call_capture(
 ) -> Dict[str, Any]:
     from .extended.capture import capture_png
 
-    save_path: Optional[str] = arguments.get("save_path")
+    raw_save_path = arguments.get("save_path")
+    if raw_save_path is not None and not isinstance(raw_save_path, str):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"save_path must be a string, got {describe(raw_save_path)}.",
+        )
+    save_path: Optional[str] = raw_save_path
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     resolved = await studio.resolve_studio_id()
@@ -2454,7 +2469,9 @@ async def _handle_message(
                 t for t in extended_dicts
                 if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
-        result_payload = {"tools": base_tools + extended_dicts}
+        # Preserve unknown top-level fields from the upstream tools/list result.
+        result_payload = {k: v for k, v in base.items() if k != "tools"}
+        result_payload["tools"] = base_tools + extended_dicts
         next_cursor = base.get("nextCursor")
         if next_cursor is not None:
             result_payload["nextCursor"] = next_cursor

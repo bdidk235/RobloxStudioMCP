@@ -377,7 +377,7 @@ class AdvertisedContractEdges(unittest.TestCase):
     def test_wait_for_rejects_zero_and_non_positive_timeout(self):
         from roblox_studio_mcp.extended.errors import ToolError
 
-        for bad in (0, 0.0, -1, "3", True, False):
+        for bad in (0, 0.0, -1, "3", True, False, float("inf"), float("nan")):
             with self.subTest(bad=bad):
                 with self.assertRaises(ToolError) as caught:
                     self._wait_timeout({"condition": "true", "timeout_seconds": bad})

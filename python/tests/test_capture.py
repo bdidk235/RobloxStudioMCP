@@ -699,6 +699,20 @@ class SavePathValidationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("not a regular file", ctx.exception.message)
         self.assertEqual(self.calls, [])
 
+    async def test_save_path_non_string_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path=123)  # type: ignore[arg-type]
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("save_path must be a string", str(ctx.exception))
+        self.assertEqual(self.calls, [])
+
+    async def test_save_path_empty_string_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path="   ")
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("non-empty string", str(ctx.exception))
+        self.assertEqual(self.calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

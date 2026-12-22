@@ -428,7 +428,17 @@ async def capture_png(
     # pre-capture is_dir() probe. We resolve/confine manually so an existing
     # directory inside the root gets INVALID_ARGUMENT (write-target problem),
     # while an outside-root path is refused as CAPABILITY_DENIED without probing it.
-    if save_path:
+    if save_path is not None:
+        if not isinstance(save_path, str):
+            raise ToolError(
+                INVALID_ARGUMENT,
+                f"save_path must be a string, got {describe(save_path)}.",
+            )
+        if not save_path.strip():
+            raise ToolError(
+                INVALID_ARGUMENT,
+                "save_path must be a non-empty string when provided.",
+            )
         from .extensions import ALLOW_OUTSIDE_ENV_VAR, FILE_ROOT_ENV_VAR, MAX_FILE_BYTES, confinement_allows_outside, file_root
         raw = Path(save_path).expanduser()
         if not raw.is_absolute():
