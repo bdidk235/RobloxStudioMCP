@@ -336,6 +336,25 @@ class TestUpdater(unittest.IsolatedAsyncioTestCase):
         # Non-overlapping left-to-right: first "aa" -> "bc", remaining "a" stays.
         self.assertEqual(studio.files["game.S.A"], "bca")
 
+    async def test_tuple_edit_wrong_length_raises_tool_error(self):
+        studio = FakeStudio(files={"game.S.A": "hello"})
+        with self.assertRaises(ToolError) as ctx:
+            await update_script(studio, "game.S.A", [("only-one",)])
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("edits[0]", str(ctx.exception))
+
+    async def test_replace_all_string_false_is_false(self):
+        studio = FakeStudio(files={"game.S.A": "foo foo"})
+        with self.assertRaises(ToolError):
+            await update_script(
+                studio,
+                "game.S.A",
+                [{"old_string": "foo", "new_string": "bar", "replace_all": "false"}],
+                skip_missing=False,
+            )
+        # "false" means do not replace all; ambiguous match should be rejected.
+        self.assertEqual(studio.files["game.S.A"], "foo foo")
+
     async def test_replace_all_camel_case_alias(self):
         studio = FakeStudio(files={"game.S.A": "a,a,a"})
         result = await update_script(
