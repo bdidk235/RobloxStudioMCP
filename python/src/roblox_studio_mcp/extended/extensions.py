@@ -411,7 +411,8 @@ async def insert_asset_from_file(
     # disagree with it. The value is the confined one, so `isfile`, `basename`,
     # `open` and the `store_image` call all see the same absolute path with no
     # second expansion anywhere.
-    file_path = str(_confined(file_path))
+    resolved_path = str(_confined(file_path))
+    file_path = resolved_path
 
     if not os.path.isfile(file_path):
         # INVALID_ARGUMENT, deliberately not NOT_FOUND and deliberately not a
@@ -430,7 +431,8 @@ async def insert_asset_from_file(
 
             f"Read the path back before sending it.",
         )
-    if parent_path:
+    if file_type == "model" or parent_path:
+        # Model import always interpolates parent_path into Luau; empty/invalid is a caller error.
         validate_game_tree_path(parent_path, field="parent_path")
 
     file_type = file_type.lower()
@@ -492,7 +494,7 @@ async def insert_asset_from_file(
             }
 
     if file_type == "script":
-        with open(file_path, "r", encoding="utf-8", newline=None) as f:
+        with open(resolved_path, "r", encoding="utf-8", newline=None) as f:
             # Universal newlines: CRLF files produce identical Sources
             # regardless of which client imports them.
             content = f.read().replace("\r\n", "\n").replace("\r", "\n")
@@ -535,13 +537,19 @@ async def insert_asset_from_file(
         _SCRATCH_NAME = "RBXImportPayload"
         _SCRATCH_PATH = f"game.PluginGuiService.{_SCRATCH_NAME}"
         try:
-            with open(file_path, "rb") as f:
+            with open(resolved_path, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("ascii")
         except OSError as e:
             return {
                 "status": "insert_failed",
                 "file_path": file_path,
                 "note": f"model load failed: could not read file: {str(e)[:200]}",
+            }
+        if not b64:
+            return {
+                "status": "insert_failed",
+                "file_path": file_path,
+                "note": "model load failed: file is empty.",
             }
         slices = [b64[i:i + _MODEL_SLICE_CHARS] for i in range(0, len(b64), _MODEL_SLICE_CHARS)]
 

@@ -448,9 +448,15 @@ async def _call_extended_update(
             f"edits must be a non-empty list, got {describe(edits_raw)}. "
             f"Send [{{\"old_string\": ..., \"new_string\": ...}}].",
         )
-    skip_missing: bool = arguments.get("skip_missing", True)
-    skip_no_ops: bool = arguments.get("skip_no_ops", True)
-    strict: bool = bool(arguments.get("strict", False))
+    skip_missing = arguments.get("skip_missing", True)
+    if not isinstance(skip_missing, bool):
+        raise ToolError("INVALID_ARGUMENT", f"skip_missing must be a boolean, got {describe(skip_missing)}.")
+    skip_no_ops = arguments.get("skip_no_ops", True)
+    if not isinstance(skip_no_ops, bool):
+        raise ToolError("INVALID_ARGUMENT", f"skip_no_ops must be a boolean, got {describe(skip_no_ops)}.")
+    strict = arguments.get("strict", False)
+    if not isinstance(strict, bool):
+        raise ToolError("INVALID_ARGUMENT", f"strict must be a boolean, got {describe(strict)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
 
     # Was annotated `Sequence`, which has no `append`. The annotation was wrong,

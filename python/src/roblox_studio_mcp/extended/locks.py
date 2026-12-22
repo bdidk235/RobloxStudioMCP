@@ -118,7 +118,8 @@ def parse_lock(text: str) -> Optional[Dict[str, Any]]:
         fields = lines[:4]
     pid: Optional[int] = None
     for index, field in enumerate(fields):
-        if field.isdigit() and pid is None:
+        # ASCII digits only; Python's str.isdigit() accepts Unicode digits like "²".
+        if pid is None and field and field.isascii() and field.isdigit():
             pid = int(field)
             if index == 0:
                 break  # the common shape; stop before considering later fields
@@ -138,13 +139,17 @@ def read_lock(name: str) -> Optional[Dict[str, Any]]:
     ``None`` on failure is deliberate: a lock being written or removed is normal,
     and raising would fail a join over a transient condition.
     """
-    if not name:
+    if not name or not isinstance(name, str):
         return None
+    # Never follow caller-controlled path fragments outside the autosaves dir.
+    if os.path.basename(name) != name or "\x00" in name:
+        return None
+    lock_path = os.path.join(autosaves_dir(), name)
     try:
-        with open(os.path.join(autosaves_dir(), name), "r", encoding="utf-8",
-                  errors="ignore") as handle:
-            return parse_lock(handle.read())
-    except OSError:
+        with open(lock_path, "r", encoding="utf-8", errors="ignore") as handle:
+            # Lock files are tiny; bound reads defensively.
+            return parse_lock(handle.read(64 * 1024))
+    except (OSError, ValueError):
         return None
 
 

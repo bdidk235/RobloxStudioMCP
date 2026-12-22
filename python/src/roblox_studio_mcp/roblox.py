@@ -263,6 +263,11 @@ class RobloxStudio:
         result = await self._client.call_tool("list_roblox_studios", {})
         data = result.json()
         if isinstance(data, list):
+            if not all(isinstance(item, dict) for item in data):
+                raise MCPToolError(
+                    "list_roblox_studios returned a non-object studio entry. "
+                    f"Types: {[type(item).__name__ for item in data]!r}."
+                )
             return data
         if isinstance(data, dict):
             for key in _STUDIO_LIST_KEYS:
@@ -381,13 +386,20 @@ class RobloxStudio:
         used_pinned = False
 
         explicit = args.get("studio_id") if "studio_id" in args else None
-        if "studio_id" not in args or explicit is None or (isinstance(explicit, str) and not explicit.strip()):
+        explicit_missing = (
+            "studio_id" not in args
+            or explicit is None
+            or (isinstance(explicit, str) and not explicit.strip())
+        )
+        if explicit_missing:
+            # Drop empty/None placeholders so we don't forward them upstream.
+            args.pop("studio_id", None)
             try:
                 tool = await self.get_tool(name)
             except MCPToolError:
                 tool = None
             if tool is None or tool.has_parameter("studio_id"):
-                used_pinned = bool(self._studio_id)
+                used_pinned = bool(self._studio_id and str(self._studio_id).strip())
                 args["studio_id"] = await self.resolve_studio_id()
 
         try:
