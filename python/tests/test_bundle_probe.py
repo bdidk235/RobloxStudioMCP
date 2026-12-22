@@ -163,6 +163,10 @@ def _run_linkage(tmp_path: pathlib.Path, otool_output: str) -> str:
     _write_script(
         script,
         "#!/bin/bash\nset -uo pipefail\n"
+        # The workflow defines safe() to neutralize triple-backtick fences in
+        # $GITHUB_STEP_SUMMARY. The extracted linkage block uses it, so the stub
+        # provides the same no-op-for-normal-text filter.
+        "safe() { perl -pe 's/`{3,}/``\\x{200B}`/g'; }\n"
         f'contents="{contents}"\n'
         f'bin="{contents / "MacOS" / "Probe"}"\n'
         f"otool() {{ cat <<'EOF'\n{otool_output}EOF\n}}\n"
@@ -261,6 +265,7 @@ def test_negative_control_resolution_actually_matters(tmp_path: pathlib.Path) ->
     _write_script(
         script,
         "#!/bin/bash\nset -uo pipefail\n"
+        "safe() { perl -pe 's/`{3,}/``\\x{200B}`/g'; }\n"
         f'contents="{contents}"\n'
         f'bin="{contents / "MacOS" / "Probe"}"\n'
         f"otool() {{ cat <<'EOF'\n{FAKE_OTOOL_L}EOF\n}}\n"
@@ -272,3 +277,18 @@ def test_negative_control_resolution_actually_matters(tmp_path: pathlib.Path) ->
         "breaking @loader_path resolution did not change the report, so these "
         "assertions cannot detect that class of regression"
     )
+
+
+def test_workflow_hardens_step_summary_and_records_dmg_hash() -> None:
+    """M-04: no checkout, record DMG hash, and fence untrusted summary output."""
+    wf = WORKFLOW.read_text(encoding="utf-8")
+    assert "actions/checkout" not in wf
+    assert "dmg_sha256" in wf
+    assert "shasum -a 256" in wf
+    # Both report steps define the safe() fence neutralizer.
+    assert wf.count("safe() { perl -pe") == 2
+    # Untrusted command output piped to safe() in key locations.
+    assert '| safe' in wf
+    assert "find /tmp/mnt -maxdepth 2 -name '*.app' -type d | safe" in wf
+    assert "find /tmp/mnt -maxdepth 3 2>/dev/null | head -40 | safe" in wf
+    assert "sort -u | head -12 | safe" in wf
