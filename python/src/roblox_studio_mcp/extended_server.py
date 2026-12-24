@@ -2386,7 +2386,7 @@ async def _handle_message(
                     "id": message["id"],
                     "result": {
                         "protocolVersion": client.protocol_version,
-                        "capabilities": client.capabilities,
+                        "capabilities": {"tools": {"listChanged": False}},
                         "serverInfo": client.server_info,
                     },
                 }

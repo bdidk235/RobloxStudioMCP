@@ -156,7 +156,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
                     "id": message["id"],
                     "result": {
                         "protocolVersion": client.protocol_version,
-                        "capabilities": client.capabilities,
+                        "capabilities": {"tools": {"listChanged": False}},
                         "serverInfo": client.server_info,
                     },
                 }
