@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -139,26 +140,44 @@ def _confined(file_path: str) -> Path:
 
     Returns:
         The resolved absolute path, guaranteed inside the root unless the
-        operator lifted confinement.
+        operator lifted confinement. Missing paths inside the root are returned
+        so callers can report a normal missing-file error.
 
     Raises:
         ToolError: ``CAPABILITY_DENIED`` when the resolved path is outside the
-            root, or when it does not exist. Deliberately the same code for
-            both: a caller learns the path is not usable, not whether it exists
-            outside the root, which would make this an existence oracle.
+            root or is a non-file inside the root. Missing in-root paths are not
+            treated as confinement failures.
+        ToolError: ``INVALID_ARGUMENT`` when the path cannot be resolved.
     """
     root = file_root()
     try:
         resolved = Path(file_path).expanduser().resolve()
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         # RuntimeError: a symlink loop resolves forever otherwise.
+        # ValueError: embedded NUL bytes / invalid path bytes on some platforms.
         raise ToolError(
             INVALID_ARGUMENT,
-            f"file_path could not be resolved: {exc}. "
-            f"Check for a symlink loop or an unreadable parent directory.",
+            f"file_path could not be resolved: {describe(file_path)}. "
+            f"Check for a symlink loop, embedded NUL, or an unreadable parent directory.",
         ) from exc
 
     if confinement_allows_outside():
+        # Confinement is lifted by operator policy, but size/is-file guards still apply.
+        if resolved.exists() and not resolved.is_file():
+            raise ToolError(
+                CAPABILITY_DENIED,
+                f"file_path is not a file: {describe(str(resolved))}. These tools read files; directories and special files are refused.",
+                path=str(resolved),
+            )
+        if resolved.exists() and resolved.is_file():
+            size = resolved.stat().st_size
+            if size > MAX_FILE_BYTES:
+                raise ToolError(
+                    SIZE_LIMIT,
+                    f"file is {size:,} bytes, over the {MAX_FILE_BYTES:,}-byte limit for this tool. Split it, or narrow the path to part of it.",
+                    size=size,
+                    limit=MAX_FILE_BYTES,
+                )
         return resolved
 
     if not resolved.is_relative_to(root):
@@ -392,7 +411,8 @@ async def insert_asset_from_file(
     # disagree with it. The value is the confined one, so `isfile`, `basename`,
     # `open` and the `store_image` call all see the same absolute path with no
     # second expansion anywhere.
-    file_path = str(_confined(file_path))
+    resolved_path = str(_confined(file_path))
+    file_path = resolved_path
 
     if not os.path.isfile(file_path):
         # INVALID_ARGUMENT, deliberately not NOT_FOUND and deliberately not a
@@ -411,7 +431,8 @@ async def insert_asset_from_file(
 
             f"Read the path back before sending it.",
         )
-    if parent_path:
+    if file_type == "model" or parent_path:
+        # Model import always interpolates parent_path into Luau; empty/invalid is a caller error.
         validate_game_tree_path(parent_path, field="parent_path")
 
     file_type = file_type.lower()
@@ -473,7 +494,7 @@ async def insert_asset_from_file(
             }
 
     if file_type == "script":
-        with open(file_path, "r", encoding="utf-8", newline=None) as f:
+        with open(resolved_path, "r", encoding="utf-8", newline=None) as f:
             # Universal newlines: CRLF files produce identical Sources
             # regardless of which client imports them.
             content = f.read().replace("\r\n", "\n").replace("\r", "\n")
@@ -516,13 +537,19 @@ async def insert_asset_from_file(
         _SCRATCH_NAME = "RBXImportPayload"
         _SCRATCH_PATH = f"game.PluginGuiService.{_SCRATCH_NAME}"
         try:
-            with open(file_path, "rb") as f:
+            with open(resolved_path, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("ascii")
         except OSError as e:
             return {
                 "status": "insert_failed",
                 "file_path": file_path,
                 "note": f"model load failed: could not read file: {str(e)[:200]}",
+            }
+        if not b64:
+            return {
+                "status": "insert_failed",
+                "file_path": file_path,
+                "note": "model load failed: file is empty.",
             }
         slices = [b64[i:i + _MODEL_SLICE_CHARS] for i in range(0, len(b64), _MODEL_SLICE_CHARS)]
 
@@ -632,13 +659,16 @@ class _ConsoleWatch:
         # Fast path: previous buffer is an exact prefix of current (append-only).
         if len(current) >= len(previous) and current[: len(previous)] == previous:
             return current[len(previous):]
-        # Slow path: find the last occurrence of the previous tail to tolerate
-        # duplicate lines. If not found, logs were truncated — return all.
-        last = previous[-1]
-        for i in range(len(current) - 1, -1, -1):
-            if current[i] == last:
-                # Prefer the occurrence that leaves a plausible tail; take the last one.
-                return current[i + 1 :]
+        # Rotation/truncation path: find overlap between previous suffix and
+        # current prefix. This keeps newly appended lines after a rotated buffer.
+        max_overlap = min(len(previous), len(current))
+        for k in range(max_overlap, 0, -1):
+            if previous[-k:] == current[:k]:
+                return current[k:]
+        # Heuristic: console kept tail but dropped an unknown head.
+        if len(current) < len(previous) and previous[-len(current):] == current:
+            return []
+        # If no overlap, the buffer was replaced/truncated beyond recognition.
         return list(current)
 
     async def poll(self, studio: RobloxStudio) -> WatchResult:
@@ -657,6 +687,7 @@ class _ConsoleWatch:
 # Persistent watch states keyed by studio target, so the MCP server tool
 # (which gets a fresh call each time) still returns only *new* lines.
 _WATCH_STATES: Dict[str, _ConsoleWatch] = {}
+_MAX_WATCH_STATES = 128
 
 
 def get_watch_state(key: str = "default") -> _ConsoleWatch:
@@ -665,6 +696,12 @@ def get_watch_state(key: str = "default") -> _ConsoleWatch:
     if watch is None:
         watch = _ConsoleWatch()
         _WATCH_STATES[key] = watch
+        # Bound growth across many studio ids/restarts (L-12 residual).
+        while len(_WATCH_STATES) > _MAX_WATCH_STATES:
+            oldest = next(iter(_WATCH_STATES))
+            if oldest == key:
+                break
+            del _WATCH_STATES[oldest]
     return watch
 
 
@@ -684,13 +721,17 @@ async def watch_output(
     return await watch_state.poll(studio)
 
 
-_ERROR_HINTS = ("error", "failed", "stack trace", "exception")
+_ERROR_HINTS = ("error", "failed", "fail", "stack trace", "exception")
+_ZERO_ERROR_COUNT_RE = re.compile(r"\b0\s+(?:errors?|fail(?:ed|ures?)?)\b", re.IGNORECASE)
+_NONZERO_ERROR_COUNT_RE = re.compile(r"\b([1-9]\d*)\s+(?:errors?|fail(?:ed|ures?)?)\b", re.IGNORECASE)
+_ZERO_WARNING_COUNT_RE = re.compile(r"\b0\s+warnings?\b", re.IGNORECASE)
+_NONZERO_WARNING_COUNT_RE = re.compile(r"\b([1-9]\d*)\s+warnings?\b", re.IGNORECASE)
 
 
 def _is_error_line(line: str) -> bool:
     lowered = line.lower()
-    # Ignore benign "0 errors" / "0 failed" summaries.
-    if "0 error" in lowered or "0 fail" in lowered:
+    # Ignore benign "0 errors" / "0 failed" summaries, but not "0 errors, 10 failed".
+    if _ZERO_ERROR_COUNT_RE.search(lowered) and not _NONZERO_ERROR_COUNT_RE.search(lowered):
         return False
     return any(hint in lowered for hint in _ERROR_HINTS)
 
@@ -717,13 +758,20 @@ async def run_tests(
     if (
         isinstance(wait_seconds, bool)
         or not isinstance(wait_seconds, (int, float))
-        or not 0 <= wait_seconds <= 120
+        or not math.isfinite(float(wait_seconds))
+        or not 0 <= float(wait_seconds) <= 120
     ):
         raise ToolError(
             INVALID_ARGUMENT,
             f"wait_seconds must be a number between 0 and 120, got "
             f"{describe(wait_seconds)}.",
         )
+    try:
+        max_lines = int(max_lines)
+    except (TypeError, ValueError):
+        raise ToolError(INVALID_ARGUMENT, f"max_lines must be an integer, got {describe(max_lines)}.")
+    if max_lines < 0 or max_lines > 5000:
+        raise ToolError(INVALID_ARGUMENT, f"max_lines must be an integer between 0 and 5000, got {describe(max_lines)}.")
     missing: List[str] = []
     if test_paths:
         for path in test_paths:
@@ -731,34 +779,54 @@ async def run_tests(
                 await studio.script_read(path)
             except Exception as exc:
                 missing.append(f"{path}: {exc}")
+    # Missing scripts are a blocked precondition; don't enter play mode.
+    if missing:
+        return {
+            "passed": False,
+            "console_lines": [],
+            "errors": [f"Missing test script: {m}" for m in missing],
+        }
 
     await studio.start_play()
     try:
         # Poll until output stabilises or the budget runs out, instead of a
-        # single fixed sleep (flaky on slow places).
+        # single fixed sleep (flaky on slow places). Never treat an empty
+        # first snapshot as settled.
         console_text = ""
         interval = 0.5
         elapsed = 0.0
-        last_snapshot = ""
+        last_snapshot = None
+        stable_for = 0.0
         while True:
-            await asyncio.sleep(min(interval, max(0.0, wait_seconds - elapsed)))
-            elapsed += interval
+            sleep_for = min(interval, max(0.0, float(wait_seconds) - elapsed))
+            if sleep_for > 0:
+                await asyncio.sleep(sleep_for)
+                elapsed += sleep_for
             console_result = await studio.call("get_console_output", {})
             console_text = console_result.text()
-            if console_text == last_snapshot or elapsed >= wait_seconds:
+            if last_snapshot is None:
+                last_snapshot = console_text
+                stable_for = 0.0
+            elif console_text == last_snapshot:
+                if console_text.strip():
+                    stable_for += sleep_for
+                    if stable_for >= interval:
+                        break
+            else:
+                last_snapshot = console_text
+                stable_for = 0.0
+            if elapsed >= float(wait_seconds):
                 break
-            last_snapshot = console_text
         lines = console_text.splitlines() if console_text else []
         errors = [line for line in lines if _is_error_line(line)]
-        passed = not errors and not missing
+        passed = not errors
         return {
             "passed": passed,
-            "console_lines": lines[-max_lines:] if lines else [],
-            "errors": errors + ([f"Missing test script: {m}" for m in missing] if missing else []),
+            "console_lines": lines[-max_lines:] if max_lines > 0 else [],
+            "errors": errors,
         }
     finally:
         await studio.stop_play()
-
 
 #: Verdict vocabulary for the playtest report. Kept as a tuple so the set is
 #: visible and a typo in a branch below is a test failure.
@@ -776,8 +844,12 @@ _PATH_TOKEN_RE = re.compile(r"\bg(?:ame)?\.[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+")
 
 def _is_warning_line(line: str) -> bool:
     lowered = line.lower()
-    if "0 warning" in lowered:
-        return False
+    # Ignore "0 warnings" summaries, but not "0 errors, 2 warnings".
+    if _ZERO_WARNING_COUNT_RE.search(lowered) and not _NONZERO_WARNING_COUNT_RE.search(lowered):
+        # A line can still be a real warning (not a count summary); only suppress
+        # when it reads like a summary count and has no nonzero warning count.
+        if re.search(r"\b\d+\s+warnings?\b", lowered):
+            return False
     return any(hint in lowered for hint in _WARNING_HINTS)
 
 
@@ -937,6 +1009,7 @@ async def playtest_report(
                     studio,
                     test_paths=list(test_paths) if test_paths else None,
                     wait_seconds=wait_seconds,
+                    max_lines=500,
                 )
             )
             if timeout_seconds is not None:

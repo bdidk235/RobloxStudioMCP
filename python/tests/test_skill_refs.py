@@ -234,7 +234,8 @@ def _line_count(target):
     be cheap, but the same ``capture.py:377`` is cited from many files, and
     every uncached citation re-opens the file - which, on a 9p-mounted tree,
     is where this gate's cost actually is."""
-    return sum(1 for _ in target.open(encoding="utf-8"))
+    with target.open(encoding="utf-8") as handle:
+        return sum(1 for _ in handle)
 
 
 def _problems_in_text(text, where, base, tracked, roots, top, cache=None):

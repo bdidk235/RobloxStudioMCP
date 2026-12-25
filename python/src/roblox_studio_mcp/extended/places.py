@@ -32,6 +32,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import platform
 from .errors import CAPABILITY_DENIED, INVALID_ARGUMENT, NOT_FOUND, UNKNOWN
 
+#: Stable error code used when a download exceeds the safety limit.
+SIZE_LIMIT = "SIZE_LIMIT"
+
 #: The baseplate template place used when ``make_place`` gets no place id.
 DEFAULT_PLACE_ID = 95206881
 
@@ -236,37 +239,84 @@ def _auth_error(
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
 def _http_get(
     url: str, *, cookie: Optional[str], timeout: float
 ) -> Tuple[int, bytes]:
+    if not _is_roblox_host(url):
+        raise PlaceDownloadError(
+            CAPABILITY_DENIED,
+            "refused non-Roblox or insecure URL: %s" % url,
+        )
     headers = {"User-Agent": "RobloxStudioMCP"}
     if cookie:
         headers["Cookie"] = ".ROBLOSECURITY=" + cookie
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read()
-            status = int(getattr(response, "status", 200) or 200)
-            encoding = str(response.headers.get("Content-Encoding") or "")
-    except urllib.error.HTTPError as exc:
+    current = url
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(5):
+        request = urllib.request.Request(current, headers=headers)
         try:
-            body = exc.read()
-        except Exception:  # noqa: BLE001 - error body is optional; status is the fact
-            body = b""
-        return int(exc.code), body
-    except (urllib.error.URLError, OSError) as exc:
-        reason = getattr(exc, "reason", exc)
-        raise PlaceDownloadError(
-            UNKNOWN, "could not reach Roblox asset delivery: %s" % reason
-        ) from None
-    if encoding.lower() == "gzip" or raw[:2] == b"\x1f\x8b":
+            with opener.open(request, timeout=timeout) as response:
+                # Bound reads defensively (supports file-like mocks with/without size arg).
+                limit = 256 * 1024 * 1024 + 1
+                read = getattr(response, "read")
+                try:
+                    raw = read(limit)
+                except TypeError:
+                    raw = read()
+                if isinstance(raw, (bytes, bytearray)) and len(raw) > 256 * 1024 * 1024:
+                    raise PlaceDownloadError(
+                        SIZE_LIMIT,
+                        "place download exceeded 256MB safety limit for %s" % url,
+                    )
+                raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else bytes(raw or b"")
+                status = int(getattr(response, "status", 200) or 200)
+                encoding = str(response.headers.get("Content-Encoding") or "")
+                break
+        except urllib.error.HTTPError as exc:
+            # Manual redirect handling: validate every hop before following.
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get("Location") if exc.headers else None
+                if not location:
+                    return int(exc.code), b""
+                next_url = urllib.parse.urljoin(current, location)
+                if not _is_roblox_host(next_url):
+                    raise PlaceDownloadError(
+                        CAPABILITY_DENIED,
+                        "refused redirect to non-Roblox or insecure URL: %s" % next_url,
+                    )
+                # Never carry cookie across hosts.
+                old_host = (urllib.parse.urlsplit(current).hostname or "").lower()
+                new_host = (urllib.parse.urlsplit(next_url).hostname or "").lower()
+                if old_host != new_host:
+                    headers.pop("Cookie", None)
+                    cookie = None
+                current = next_url
+                continue
+            try:
+                body = exc.read()
+            except Exception:  # noqa: BLE001 - error body is optional; status is the fact
+                body = b""
+            return int(exc.code), bytes(body) if isinstance(body, (bytes, bytearray)) else b""
+        except (urllib.error.URLError, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            raise PlaceDownloadError(
+                UNKNOWN, "could not reach Roblox asset delivery: %s" % reason
+            ) from None
+    else:
+        raise PlaceDownloadError(UNKNOWN, "too many redirects while downloading place")
+    if encoding.lower() == "gzip" or raw_bytes[:2] == b"\x1f\x8b":
         try:
-            raw = gzip.decompress(raw)
+            raw_bytes = gzip.decompress(raw_bytes)
         except (OSError, EOFError):
             raise PlaceDownloadError(
                 UNKNOWN, "Roblox asset delivery returned invalid gzip data."
             ) from None
-    return status, raw
+    return status, raw_bytes
 
 
 def looks_like_place(data: bytes) -> bool:

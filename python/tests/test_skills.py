@@ -82,7 +82,8 @@ def _package_data_globs() -> Optional[List[str]]:
     skips where the packaging is least exercised is worse than none. The regex is
     narrow on purpose: it finds this model's own array and nothing else.
     """
-    text = open(_PYPROJECT, "r", encoding="utf-8").read()
+    with open(_PYPROJECT, "r", encoding="utf-8") as handle:
+        text = handle.read()
     parts = text.split("[tool.setuptools.package-data]", 1)
     if len(parts) != 2:
         return None
@@ -193,6 +194,18 @@ class TestLoaderEdgeCases(unittest.IsolatedAsyncioTestCase):
         self.write("rsx-crlf.md", "---\r\nname: rsx-crlf\r\ndescription: d\r\n---\r\n\r\nbody\r\n")
         skills = load_skills(self.dir)
         self.assertEqual(skills[0]["name"], "rsx-crlf")
+
+    def test_frontmatter_without_trailing_newline_is_accepted(self):
+        self.write("rsx-eof.md", "---\nname: rsx-eof\ndescription: d\n---")
+        skills = load_skills(self.dir)
+        self.assertEqual(skills[0]["name"], "rsx-eof")
+        self.assertEqual(skills[0]["content"], "")
+
+    def test_directory_named_like_skill_is_ignored(self):
+        os.makedirs(os.path.join(self.dir, "rsx-dir.md"))
+        self.write("rsx-ok.md", SKILL.format(name="rsx-ok", description="d"))
+        skills = load_skills(self.dir)
+        self.assertEqual([s["name"] for s in skills], ["rsx-ok"])
         self.assertIn("body", skills[0]["content"])
 
     def test_an_explicit_start_still_walks_up(self):
@@ -234,6 +247,23 @@ class TestLoaderEdgeCases(unittest.IsolatedAsyncioTestCase):
         index = skill_index([])
         self.assertIn("No skills given to render", index)
         self.assertNotIn("<available_skills>", index)
+
+    def test_skill_index_escapes_xml_special_characters(self):
+        skills = [
+            {
+                "name": "a<b&c",
+                "description": 'd"e\'f>g',
+                "source": "S&<>'\"",
+                "path": "x",
+                "body": "x",
+                "content": "x",
+            }
+        ]
+        index = skill_index(skills)
+        self.assertIn("<name>a&lt;b&amp;c</name>", index)
+        self.assertIn("<source>S&amp;&lt;&gt;&apos;&quot;</source>", index)
+        self.assertIn("<description>d&quot;e&apos;f&gt;g</description>", index)
+        self.assertNotIn("a<b&c", index)
 
 
 class TestTheLoudFailure(unittest.IsolatedAsyncioTestCase):
@@ -620,14 +650,16 @@ class TestBuiltinSkillRelay(unittest.IsolatedAsyncioTestCase):
         """A typo inside our own namespace must not become a network round
         trip that answers with Studio's error instead of our list.""",
         client = _RelayClient([{"id": "sid-1", "name": "Game"}])
-        with self.assertRaises(SkillError):
+        with self.assertRaises(es.ToolError) as ctx:
             await es._call_skill(client, {"skill_name": "rsx-nope"})
+        self.assertEqual(ctx.exception.code, "NOT_FOUND")
         self.assertEqual([c[0] for c in client.calls if c[0].endswith("skill")], [])
 
     async def test_a_non_rbx_unknown_keeps_the_local_near_miss(self):
         client = _RelayClient([{"id": "sid-1", "name": "Game"}])
-        with self.assertRaises(SkillError) as ctx:
+        with self.assertRaises(es.ToolError) as ctx:
             await es._call_skill(client, {"skill_name": "rsx-nope"})
+        self.assertEqual(ctx.exception.code, "NOT_FOUND")
         self.assertIn("no skill named", str(ctx.exception))
         self.assertEqual(client.calls, [])
 

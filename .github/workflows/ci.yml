@@ -6,6 +6,9 @@ on:
   # Manual trigger, so a red run can be reproduced without inventing a commit.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # Python unit tests on Windows and Linux. No Studio needed anywhere here (fakes
 # throughout). Live-Studio integration (wait_for_studio + test_integration_studio)
 # runs locally with ROBLOX_STUDIO_MCP_INTEGRATION=1 — see the repo README.
@@ -55,10 +58,10 @@ jobs:
       run:
         working-directory: python
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
 

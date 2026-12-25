@@ -70,7 +70,7 @@ _PACKAGE_ROOT = os.path.dirname(_HERE)
 #: package's.
 _PACKAGED_SKILLS = os.path.join(_PACKAGE_ROOT, SKILLS_DIRNAME)
 
-_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
+_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", re.DOTALL)
 _FIELD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
 
 
@@ -227,6 +227,8 @@ def load_skills(directory: Optional[str] = None) -> List[Skill]:
         if not entry.endswith(SKILL_SUFFIX) or entry in SKILL_IGNORED:
             continue
         path = os.path.join(root, entry)
+        if not os.path.isfile(path):
+            continue
         with open(path, "r", encoding="utf-8") as handle:
             text = handle.read()
         fields, body = _parse_frontmatter(text, entry)
@@ -256,6 +258,17 @@ def load_skills(directory: Optional[str] = None) -> List[Skill]:
     return out
 
 
+def _xml_escape(text: str) -> str:
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
 def skill_index(skills: Optional[List[Skill]] = None) -> str:
     """Render the catalogue. Deliberately without bodies, to stay cheap."""
     entries = load_skills() if skills is None else skills
@@ -272,9 +285,9 @@ def skill_index(skills: Optional[List[Skill]] = None) -> str:
     lines = ["<available_skills>"]
     for skill in entries:
         lines.append("  <skill>")
-        lines.append(f"    <name>{skill['name']}</name>")
-        lines.append(f"    <source>{skill['source']}</source>")
-        lines.append(f"    <description>{skill['description']}</description>")
+        lines.append(f"    <name>{_xml_escape(skill['name'])}</name>")
+        lines.append(f"    <source>{_xml_escape(skill['source'])}</source>")
+        lines.append(f"    <description>{_xml_escape(skill['description'])}</description>")
         lines.append("  </skill>")
     lines.append("</available_skills>")
     lines.append("")

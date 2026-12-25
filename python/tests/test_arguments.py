@@ -377,10 +377,56 @@ class AdvertisedContractEdges(unittest.TestCase):
     def test_wait_for_rejects_zero_and_non_positive_timeout(self):
         from roblox_studio_mcp.extended.errors import ToolError
 
-        for bad in (0, 0.0, -1, "3", True, False):
+        for bad in (0, 0.0, -1, "3", True, False, float("inf"), float("nan")):
             with self.subTest(bad=bad):
                 with self.assertRaises(ToolError) as caught:
                     self._wait_timeout({"condition": "true", "timeout_seconds": bad})
                 self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
                 self.assertIn("timeout_seconds", caught.exception.message)
 
+
+
+class ReviewRoundValidationTests(unittest.TestCase):
+    def test_script_search_read_rejects_bad_max_results_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_search_and_read"](
+                    client, {"root_path": "game.ServerScriptService", "max_results": "10"}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_script_search_read_rejects_bad_query_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_search_and_read"](
+                    client, {"root_path": "game.ServerScriptService", "query": ["x"]}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_insert_asset_rejects_bad_file_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_insert_asset_from_file"](
+                    client, {"file_path": "x.lua", "file_type": 123}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_execute_file_rejects_bad_datamodel_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_execute_luau_from_file"](
+                    client, {"file_path": "x.lua", "datamodel_type": {"bad": True}}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())

@@ -228,13 +228,21 @@ class TestParseHeader(unittest.TestCase):
 
     def test_raises_on_a_write_failure(self):
         head = "\t".join(["1", "1", "4", "8", "1", "bad allocation", "Payload_2", "a", "b"])
-        with self.assertRaises(RuntimeError) as ctx:
+        with self.assertRaises(ToolError) as ctx:
             _parse_header(head)
+        self.assertEqual(ctx.exception.code, "SIZE_LIMIT")
         self.assertIn("bad allocation", str(ctx.exception))
 
+    def test_no_content_id_maps_to_timeout(self):
+        head = "\t".join(["0", "0", "0", "0", "0", "no contentId", "Payload_2", "deadbeef", "deadbeef"])
+        with self.assertRaises(ToolError) as ctx:
+            _parse_header(head)
+        self.assertEqual(ctx.exception.code, "TIMEOUT")
+
     def test_raises_on_a_short_header(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ToolError) as ctx:
             _parse_header("only\ttwo\tfields")
+        self.assertEqual(ctx.exception.code, "UNKNOWN")
 
 
 class TestBase64Budget(unittest.TestCase):
@@ -538,6 +546,31 @@ class TestSavePathConfinement(unittest.IsolatedAsyncioTestCase):
         finally:
             os.remove(outside)
 
+    async def test_outside_root_directory_is_refused_before_capture_and_write(self):
+        """H-03: existing outside-root directory must be refused before capture/write."""
+
+        class ExplodingStudio:
+            async def call(self, name, arguments=None):
+                raise AssertionError(
+                    f"Studio was contacted before save_path validation: {name}"
+                )
+
+        with tempfile.TemporaryDirectory(suffix="-rbxcapture-outside-dir") as outside_dir:
+            outside_real = os.path.realpath(outside_dir)
+            root_real = os.path.realpath(os.getcwd())
+            try:
+                same_root = os.path.commonpath([outside_real, root_real]) == root_real
+            except ValueError:
+                # Different drives on Windows means the path is outside cwd root.
+                same_root = False
+            self.assertFalse(same_root)
+            before = set(os.listdir(outside_dir))
+            with self.assertRaises(ToolError) as ctx:
+                await capture_png(ExplodingStudio(), save_path=outside_dir)
+            self.assertEqual(ctx.exception.code, "CAPABILITY_DENIED")
+            after = set(os.listdir(outside_dir))
+            self.assertEqual(after, before, "no temp/scratch file may be created outside root")
+
 
 class TestSavePathThroughDispatch(unittest.TestCase):
     """The real JSON-RPC entry point, not ``capture_png``.
@@ -609,6 +642,78 @@ class TestSavePathThroughDispatch(unittest.TestCase):
         self.assertEqual(payload["save_path"], target)
         self.assertEqual(payload["png_bytes"], len(on_disk))
         self.assertEqual(payload["studio_id"], "fake")
+
+
+class SavePathValidationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.calls = []
+
+        class Studio:
+            async def execute_luau(_self, code, datamodel_type="Edit"):
+                self.calls.append(code)
+                if "ScreenCaptureService:CaptureScreenshot" in code:
+                    return fake_result("__RBX_CAPTURE__\t1\t2\t8")
+                if 'local m = h and h:FindFirstChild(' in code and "CaptureScreenshot" not in code:
+                    # discard call
+                    return fake_result("")
+                if "FindFirstChild(" in code and "RawContentId" in code:
+                    return fake_result("rbxasset://test-id")
+                if "ReadAsync" in code:
+                    return fake_result(
+                        json.dumps({"chunk": 0, "n": 1, "b64": small_payload_b64()})
+                    )
+                return fake_result("")
+
+        self.studio = Studio()
+        self._dirs = []
+
+    async def asyncTearDown(self):
+        import shutil
+        for d in self._dirs:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _tmp(self, name: str) -> str:
+        import tempfile
+        d = tempfile.mkdtemp(prefix=name)
+        self._dirs.append(d)
+        return d
+
+    async def test_save_path_nul_byte_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path="bad\0name.png")
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("could not be resolved", ctx.exception.message)
+        self.assertEqual(self.calls, [])
+
+    async def test_save_path_existing_non_regular_file_rejected_before_capture(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("mkfifo not available")
+        from pathlib import Path as _Path
+        root = _Path(self._tmp("capfifo-"))
+        root.mkdir(exist_ok=True)
+        fifo = root / "out.png"
+        os.mkfifo(fifo)
+        with mock.patch.dict(os.environ, {"ROBLOX_STUDIO_MCP_FILE_ROOT": str(root)}, clear=False):
+            os.environ.pop("ROBLOX_STUDIO_MCP_ALLOW_OUTSIDE", None)
+            with self.assertRaises(ToolError) as ctx:
+                await capture_png(self.studio, save_path=str(fifo))
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("not a regular file", ctx.exception.message)
+        self.assertEqual(self.calls, [])
+
+    async def test_save_path_non_string_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path=123)  # type: ignore[arg-type]
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("save_path must be a string", str(ctx.exception))
+        self.assertEqual(self.calls, [])
+
+    async def test_save_path_empty_string_is_invalid_argument_before_capture(self):
+        with self.assertRaises(ToolError) as ctx:
+            await capture_png(self.studio, save_path="   ")
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("non-empty string", str(ctx.exception))
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

@@ -107,6 +107,12 @@ class Confinement(unittest.TestCase):
         os.chdir(self._cwd)
         self._tmp.cleanup()
 
+    def test_nul_byte_path_is_invalid_argument_not_crash(self):
+        with self.assertRaises(ToolError) as ctx:
+            _confined("bad\0name.luau")
+        self.assertEqual(ctx.exception.code, INVALID_ARGUMENT)
+
+
     # --- the ordinary case ------------------------------------------------- #
 
     def test_a_file_inside_the_root_resolves(self):
@@ -193,6 +199,24 @@ class Confinement(unittest.TestCase):
                 _confined("../outside.luau"),
                 (self.root / "outside.luau").resolve(),
             )
+        finally:
+            if old is None:
+                os.environ.pop(ALLOW_OUTSIDE_ENV_VAR, None)
+            else:
+                os.environ[ALLOW_OUTSIDE_ENV_VAR] = old
+
+    def test_allow_outside_still_enforces_size_cap(self):
+        """M-05: lifting confinement must not bypass MAX_FILE_BYTES."""
+        big = self.root / "big-outside.luau"
+        with open(big, "wb") as f:
+            f.truncate(MAX_FILE_BYTES + 1)
+        old = os.environ.get(ALLOW_OUTSIDE_ENV_VAR)
+        os.environ[ALLOW_OUTSIDE_ENV_VAR] = "1"
+        try:
+            with self.assertRaises(ToolError) as caught:
+                _confined(str(big))
+            self.assertEqual(caught.exception.code, SIZE_LIMIT)
+            self.assertEqual(caught.exception.data["limit"], MAX_FILE_BYTES)
         finally:
             if old is None:
                 os.environ.pop(ALLOW_OUTSIDE_ENV_VAR, None)
@@ -326,36 +350,23 @@ class ToolsUseTheGuard(unittest.TestCase):
         os.chdir(self._cwd)
         self._tmp.cleanup()
 
-    def test_execute_luau_from_file_refuses_outside_the_root(self):
-        import asyncio
-
-        with self.assertRaises(ToolError) as caught:
-            _drive(
-                execute_luau_from_file(None, "../outside.luau")  # type: ignore[arg-type]
-            )
-        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
-
-    def test_insert_asset_from_file_refuses_outside_the_root(self):
-        import asyncio
-
-        with self.assertRaises(ToolError) as caught:
-            _drive(
-                insert_asset_from_file(None, "../outside.luau")  # type: ignore[arg-type]
-            )
-        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
-
-    def test_refusal_precedes_any_studio_contact(self):
+    def test_execute_luau_from_file_refuses_outside_the_root_before_studio_contact(self):
         # Passing None as the studio would raise AttributeError if the guard ran
         # after connection setup. CAPABILITY_DENIED proves it runs first, which is
         # what stops a refusal from costing a Studio round-trip.
-        import asyncio
-
         with self.assertRaises(ToolError) as caught:
             _drive(
                 execute_luau_from_file(None, "../outside.luau")  # type: ignore[arg-type]
             )
         self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
         self.assertNotEqual(caught.exception.code, INVALID_ARGUMENT)
+
+    def test_insert_asset_from_file_refuses_outside_the_root(self):
+        with self.assertRaises(ToolError) as caught:
+            _drive(
+                insert_asset_from_file(None, "../outside.luau")  # type: ignore[arg-type]
+            )
+        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
 
 
 class RemovedToolArgumentIsRefused(unittest.TestCase):

@@ -53,7 +53,7 @@ _GAME_TREE_PREFIX = "game."
 # The regex admits only dot-separated Luau identifiers, so anything with
 # whitespace or a newline is refused outright, with the received value in
 # the error. INVALID_ARGUMENT throughout, matching the existing vocabulary.
-_GAME_TREE_PATH_RE = re.compile(r"^game(\.[A-Za-z_][A-Za-z0-9_]*)+$")
+_GAME_TREE_PATH_RE = re.compile(r"\Agame(\.[A-Za-z_][A-Za-z0-9_]*)+\Z")
 
 
 def validate_game_tree_path(path: str, *, field: str) -> str:
@@ -147,15 +147,25 @@ def _pick_bracket_level(*parts: str, start: int = 10) -> int:
         return level
 
 
+def _normalize_luau_newlines(value: str) -> str:
+    """Normalize CRLF/CR to LF before embedding as Luau long-bracket text.
+
+    Luau long strings normalize line endings to LF, which would silently mutate
+    CRLF payloads. Normalize first so source round-trips predictably.
+    """
+    return value.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _lua_long_bracket(value: str, level: int) -> str:
     """Wrap ``value`` as a raw Lua long-bracket string (no escapes needed).
 
     A leading newline is guarded: Lua skips the first character of a
     long-bracket string when it is a newline, so values starting with
-    ``"\\n"``/``"\\r"`` get one extra newline that Lua consumes, preserving
+    ``"\n"``/``"\r"`` get one extra newline that Lua consumes, preserving
     the payload exactly. This matters for chunked slices, which may start
     anywhere — including right after a newline.
     """
+    value = _normalize_luau_newlines(value)
     eq = "=" * level
     guard = "\n" if value.startswith(("\n", "\r")) else ""
     return f"[{eq}[{guard}{value}]{eq}]"
@@ -222,6 +232,36 @@ def _build_chunked_lua(
     )
 
 
+def _utf8_chunks(content: str, limit: int = _STRING_PROPERTY_SIZE_LIMIT) -> list[str]:
+    """Split by UTF-8 byte size without breaking codepoints.
+
+    Roblox limits Script.Source by bytes/chars in engine terms; Python len()
+    counts codepoints, so multibyte text can bypass the threshold/slices.
+    """
+    if limit < 1:
+        limit = 1
+    slices: list[str] = []
+    buf: list[str] = []
+    size = 0
+    for ch in content:
+        b = len(ch.encode("utf-8"))
+        if buf and size + b > limit:
+            slices.append("".join(buf))
+            buf = [ch]
+            size = b
+        else:
+            buf.append(ch)
+            size += b
+    if buf:
+        slices.append("".join(buf))
+    return slices or [""]
+
+
+def _needs_chunked_write(content: str) -> bool:
+    # Use UTF-8 byte length; codepoint length can undercount multibyte content.
+    return len(content.encode("utf-8")) > _STRING_PROPERTY_SIZE_LIMIT
+
+
 async def _chunked_write(
     studio: RobloxStudio,
     target_path: str,
@@ -235,10 +275,7 @@ async def _chunked_write(
     passing each 200K slice individually.  Studio handles the accumulation
     internally and bypasses the 200K Source assignment limit.
     """
-    slices = [
-        content[i:i + _STRING_PROPERTY_SIZE_LIMIT]
-        for i in range(0, len(content), _STRING_PROPERTY_SIZE_LIMIT)
-    ]
+    slices = _utf8_chunks(content, _STRING_PROPERTY_SIZE_LIMIT)
 
     if not slices:
         return
@@ -306,6 +343,8 @@ async def write_script(
         If true, wrap ``content`` as ``return "<content>"`` and force
         ``className`` to ``"ModuleScript"`` so callers can ``require`` it.
     """
+    content = _normalize_luau_newlines(content)
+
     if return_string:
         className = "ModuleScript"
         # Raw long-bracket return — no escapes needed.
@@ -327,19 +366,10 @@ async def write_script(
             raise
         container, name = _split_target(target_path)
 
-        if len(content) > _STRING_PROPERTY_SIZE_LIMIT:
-            # For large content, create an EMPTY script first, then chunked-write.
-            # Can't assign Source directly in execute_luau due to 200K limit.
-            level = _pick_bracket_level(name)
-            name_lit = _lua_long_bracket(name, level)
-            await studio.execute_luau(
-                f"local parent = {container}\n"
-                f'local newScript = Instance.new("{className}")\n'
-                f"newScript.Name = {name_lit}\n"
-                f"newScript.Source = ''\n"
-                f"newScript.Parent = parent\n",
-                datamodel_type="Edit",
-            )
+        if _needs_chunked_write(content):
+            # Chunked write creates the script if missing inside one Studio script.
+            # Avoid a separate empty-create call: if chunking fails, a pre-created
+            # empty script would be left behind and later retries would report "wrote".
             await _chunked_write(studio, target_path, content, className=className)
             return "created"
 

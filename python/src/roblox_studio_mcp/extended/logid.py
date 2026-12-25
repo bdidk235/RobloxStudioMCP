@@ -893,8 +893,8 @@ def parse_process_started(value: Any) -> Optional[float]:
     """Epoch seconds from a process creation time, or ``None`` if unparseable.
 
     Handles the ``/Date(ms)/`` form that ``Get-CimInstance | ConvertTo-Json``
-    actually produces, plus the plain ISO and US-shaped strings, because a caller
-    that only has one of them should not have to know which.
+    actually produces, plus plain ISO/US-shaped strings and macOS
+    ``ps -axo lstart`` / Roblox log timestamps (``%a %b %d %H:%M:%S %Y``).
     """
     if isinstance(value, (int, float)):
         return float(value)
@@ -908,15 +908,42 @@ def parse_process_started(value: Any) -> Optional[float]:
 
     import datetime as _dt
 
-    for fmt in ("%m/%d/%Y %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%m/%d/%Y %I:%M:%S %p"):
+    for fmt in (
+        "%m/%d/%Y %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+        "%m/%d/%Y %I:%M:%S %p",
+        "%a %b %d %H:%M:%S %Y",
+    ):
         try:
-            return _dt.datetime.strptime(text, fmt).timestamp()
+            parsed = _dt.datetime.strptime(text, fmt)
+            # Naive local/UTC-agnostic wall-clock strings (CIM/lstart) are treated
+            # as local time by timestamp() semantics via naive datetime -> local.
+            # fromisoformat handles explicit offsets below.
+            return parsed.timestamp()
         except ValueError:
             continue
     try:
         return _dt.datetime.fromisoformat(text).timestamp()
     except ValueError:
-        return None
+        pass
+
+    # Locale-independent fallback for lstart format: "Mon Sep 28 02:36:04 2026"
+    months = {
+        "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
+        "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
+    }
+    parts = text.split()
+    if len(parts) == 5:
+        _dow, mon, day, clock, year = parts
+        month = months.get(mon)
+        if month is not None:
+            try:
+                hh, mm, ss = (int(x) for x in clock.split(":"))
+                dt = _dt.datetime(int(year), month, int(day), hh, mm, ss)
+                return dt.timestamp()
+            except Exception:
+                return None
+    return None
 
 
 # --------------------------------------------------------------------------- #

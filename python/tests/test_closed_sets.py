@@ -208,7 +208,7 @@ class EveryRaisedCodeIsDeclared(unittest.TestCase):
 
         The message is the part a caller can act on, so it has to survive.
         """
-        with self.assertRaises(AssertionError) as caught:
+        with self.assertRaises(ValueError) as caught:
             E.ToolError("NOT_A_CODE", "the pixels are fine, the write failed")
         self.assertIn("NOT_A_CODE", str(caught.exception))
         self.assertIn(
@@ -223,7 +223,7 @@ class EveryRaisedCodeIsDeclared(unittest.TestCase):
 
         Without this, deleting the validation would pass the test above.
         """
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             E.ToolError("NOT_A_CODE", "x")
 
     def test_a_declared_code_is_unaffected(self):
@@ -283,19 +283,34 @@ class ActionEnumsAreHandled(unittest.TestCase):
     def test_every_advertised_action_is_handled(self):
         import re
 
+        saw_action_tool = False
         for tool in S._EXTENDED_TOOLS:
             props = tool.input_schema.get("properties") or {}
             action = props.get("action")
             if not (action and action.get("enum")):
                 continue
+            saw_action_tool = True
             body = self._handler_body(tool.name)
             handled = set(re.findall(r'action\s*==\s*"([a-z_]+)"', body))
-            if "unknown action" in body:
-                continue  # an explicit fallthrough covers the remainder
+            fallthrough = "unknown action" in body.lower()
+            missing = set(action["enum"]) - handled
+            # Every advertised action must be handled by name. A fallthrough is fine
+            # only as a defensive backstop; it must not excuse missing handlers.
             self.assertEqual(
-                set(action["enum"]) - handled, set(),
-                "%s advertises actions it does not handle" % tool.name,
+                missing, set(),
+                "%s advertises actions it does not handle: %s%s" % (
+                    tool.name,
+                    sorted(missing),
+                    " (handler also has fallthrough)" if fallthrough else "",
+                ),
             )
+            # A fallthrough means "unknown action" is present; require that every
+            # enum value is also explicitly handled so the test cannot pass vacuously.
+            self.assertTrue(
+                handled or not action["enum"],
+                "%s has an action enum but no explicit action handlers" % tool.name,
+            )
+        self.assertTrue(saw_action_tool, "no extended tool exposed an action enum; test would be vacuous")
 
 
 if __name__ == "__main__":

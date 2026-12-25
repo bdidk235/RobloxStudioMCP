@@ -589,7 +589,9 @@ def terminate(pid: int) -> None:
     :func:`request_exit` first and only then this, so both platforms are handled
     here.
 
-    Windows: ``Stop-Process -Force``. Note what ``-Force`` actually controls -
+    Windows / WSL: ``Stop-Process -Force`` via Windows PowerShell. WSL is
+    included because Studio is a Windows process discovered by Windows PID, not
+    by the Linux PID namespace. Note what ``-Force`` actually controls -
     Microsoft's own documentation says it "stops the specified processes without
     prompting for confirmation", and that without it the cmdlet prompts for a
     process the current user does not own. It is **not** a force flag over a
@@ -599,14 +601,15 @@ def terminate(pid: int) -> None:
 
     POSIX: ``kill -9``.
     """
-    if is_windows():
+    target = int(pid)
+    if is_windows() or is_wsl():
         subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             f"Stop-Process -Id {int(pid)} -Force -ErrorAction SilentlyContinue"],
+            [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command",
+             f"Stop-Process -Id {target} -Force -ErrorAction SilentlyContinue"],
             capture_output=True, text=True, timeout=30,
         )
     else:
-        subprocess.run(["kill", "-9", str(int(pid))], capture_output=True, timeout=30)
+        subprocess.run(["kill", "-9", str(target)], capture_output=True, timeout=30)
 
 
 #: How long a graceful stop request is given before the forced kill follows.
@@ -620,14 +623,11 @@ GRACE_SECONDS = 8.0
 def request_exit(pid: int) -> str:
     """Ask a process to exit on its own terms. Blocking. Returns the mechanism.
 
-    Windows: ``taskkill /PID N`` **without** ``/F``. That posts ``WM_CLOSE`` to
-    the process's main window, which is the request a user makes by clicking the
-    X, and it is the only documented graceful route here. ``Stop-Process``
-    without ``-Force`` is deliberately *not* used as the gentle first attempt:
-    per Microsoft's own reference it terminates the process either way, and
-    ``-Force`` only suppresses the confirmation prompt - so using it would have
-    produced a docstring claiming a graceful escalation while the behaviour
-    stayed a hard kill. ``taskkill`` without ``/F`` is what actually asks.
+    Windows / WSL: ``taskkill /PID N`` **without** ``/F``. That posts
+    ``WM_CLOSE`` to the process's main window, which is the request a user
+    makes by clicking the X, and it is the only documented graceful route here.
+    WSL is included because Studio is a Windows process discovered by Windows
+    PID, not by the Linux PID namespace.
 
     POSIX: ``SIGTERM``, whose default disposition terminates but which Studio
     may catch and handle - the same courtesy, and the same fallback.
@@ -639,10 +639,11 @@ def request_exit(pid: int) -> str:
     the string it gets back is for reporting rather than for branching.
     """
     target = int(pid)
-    if is_windows():
+    if is_windows() or is_wsl():
+        cmd = ["taskkill.exe" if is_wsl() else "taskkill", "/PID", str(target)]
         try:
             subprocess.run(
-                ["taskkill", "/PID", str(target)],
+                cmd,
                 capture_output=True, text=True, timeout=30,
             )
         except OSError:
@@ -680,15 +681,34 @@ def _powershell(script: str, timeout: float = 30.0) -> str:
 
 def _powershell_json(script: str, timeout: float = 30.0) -> Any:
     raw = _powershell(f"$ProgressPreference='SilentlyContinue'; {script}", timeout)
-    start = raw.find("[")
-    if start < 0:
-        start = raw.find("{")
-    if start < 0:
+    text = raw.strip()
+    if not text:
         return None
+    # Prefer whole-output JSON first (scalar/object/array). This avoids slicing a
+    # JSON object at a '[' inside a string value when extra text is absent.
     try:
-        return json.loads(raw[start:])
+        return json.loads(text)
     except json.JSONDecodeError:
-        return None
+        pass
+    decoder = json.JSONDecoder()
+    # Fallback: scan for the first complete JSON value (some hosts emit banners).
+    # Try object/array first, then scalars.
+    candidates: list[tuple[int, Any]] = []
+    for i, ch in enumerate(raw):
+        if ch not in '[{"-0123456789tfn':
+            continue
+        try:
+            value, end = decoder.raw_decode(raw[i:])
+            candidates.append((i, value))
+        except json.JSONDecodeError:
+            continue
+    # Prefer dict/list values over scalar noise when mixed output exists.
+    for _i, value in candidates:
+        if isinstance(value, (dict, list)):
+            return value
+    if candidates:
+        return candidates[0][1]
+    return None
 
 
 #: ``ps -axo pid=,lstart=,command=`` gives a fixed-width start time, so the pid and
@@ -722,7 +742,13 @@ def parse_ps_row(line: str) -> Optional[Dict[str, Any]]:
     command = parts[6]
     if STUDIO_BINARY_MACOS not in command and STUDIO_BINARY_WINDOWS not in command:
         return None
-    if "-task" not in command and "roblox-studio:" not in command:
+    if (
+        "-task" not in command
+        and "roblox-studio:" not in command
+        and "--headless" not in command
+        and "-localPlaceFile" not in command
+        and "-placeId" not in command
+    ):
         return None  # a Studio that is not an instance (the installer, a helper)
     return {"pid": int(pid), "created": created, "command_line": command}
 
@@ -1127,20 +1153,34 @@ def _mesh_holders_native(port: int) -> Optional[Set[int]]:
         found: Set[int] = set()
 
         for af in (2, 23):
-            # One sizing call, then one real call. The buffer is sized by the
-            # kernel, so there is no retry loop to get wrong.
-            size = ctypes.c_ulong(0)
-            iphlpapi.GetExtendedTcpTable(
-                None, ctypes.byref(size), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if not size.value:
-                continue
-            buf = ctypes.create_string_buffer(size.value)
-            used = ctypes.c_ulong(size.value)
-            rc = iphlpapi.GetExtendedTcpTable(
-                buf, ctypes.byref(used), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if rc != 0:
+            # One sizing call, then one real call. Retry once on
+            # ERROR_INSUFFICIENT_BUFFER (122): the table can grow between calls.
+            buf = None
+            for _attempt in range(2):
+                size = ctypes.c_ulong(0)
+                iphlpapi.GetExtendedTcpTable(
+                    None, ctypes.byref(size), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
+                )
+                if not size.value:
+                    buf = None
+                    break
+                if size.value < 4:
+                    buf = None
+                    break
+                buf = ctypes.create_string_buffer(size.value)
+                used = ctypes.c_ulong(size.value)
+                rc = iphlpapi.GetExtendedTcpTable(
+                    buf, ctypes.byref(used), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
+                )
+                if rc == 0:
+                    break
+                # ERROR_INSUFFICIENT_BUFFER: retry with larger size.
+                if rc == 122:
+                    buf = None
+                    continue
+                buf = None
+                break
+            if buf is None:
                 continue
             # `dwNumEntries` is a bare DWORD ahead of the rows, and the struct's
             # array is declared size 1 only so the type exists. Rows are read by

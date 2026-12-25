@@ -169,6 +169,23 @@ class TestLongBrackets(unittest.TestCase):
         self.assertIn("if idx == 1", lua)
         self.assertNotIn("if i == 1", lua)
 
+    def test_needs_chunked_write_uses_utf8_bytes(self):
+        # 100k chars * 3 bytes = 300k bytes, over 200k limit; char count alone would miss this.
+        text = "€" * 100_000
+        self.assertGreater(len(text.encode("utf-8")), writer_mod._STRING_PROPERTY_SIZE_LIMIT)
+        self.assertTrue(writer_mod._needs_chunked_write(text))
+
+    def test_utf8_chunks_do_not_split_codepoints(self):
+        # 1-char slices by byte budget still keep whole codepoints.
+        chunks = writer_mod._utf8_chunks("a€b", limit=1)
+        self.assertEqual("".join(chunks), "a€b")
+        self.assertTrue(all(len(c.encode("utf-8")) <= 4 for c in chunks))
+
+    def test_lua_long_bracket_normalizes_crlf(self):
+        lit = _lua_long_bracket("a\r\nb\r", 10)
+        self.assertIn("a\nb\n", lit)
+        self.assertNotIn("\r", lit)
+
 
 class TestWriter(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_non_game_path(self):
@@ -204,6 +221,19 @@ class TestWriter(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(studio.executed)
         # Long-bracket source, not single-quote escapes.
         self.assertIn("[==========[", studio.executed[0])
+
+    async def test_large_create_uses_single_chunked_write_no_empty_precreate(self):
+        """M-20: large missing script should not be pre-created empty before chunking."""
+        studio = FakeStudio(files={})
+        big = "x" * (writer_mod._STRING_PROPERTY_SIZE_LIMIT + 10)
+        status = await write_script(
+            studio, "game.S.Big", big, create_if_missing=True
+        )
+        self.assertEqual(status, "created")
+        # One execute_luau call (chunked script), not empty-create + chunked.
+        self.assertEqual(len(studio.executed), 1)
+        self.assertIn("ScriptEditorService", studio.executed[0])
+        self.assertNotIn("newScript.Source = ''", studio.executed[0])
 
     async def test_missing_requires_flag(self):
         studio = FakeStudio(files={})
@@ -294,6 +324,37 @@ class TestUpdater(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.skipped_ambiguous, [])
         self.assertEqual(studio.files["game.S.A"], "bar bar bar")
 
+    async def test_replace_all_overlapping_pattern_is_non_overlapping(self):
+        """H-12: overlapping matches must not corrupt previously inserted text."""
+        studio = FakeStudio(files={"game.S.A": "aaa"})
+        result = await update_script(
+            studio,
+            "game.S.A",
+            [{"old_string": "aa", "new_string": "bc", "replace_all": True}],
+        )
+        self.assertEqual(result.updated, [0])
+        # Non-overlapping left-to-right: first "aa" -> "bc", remaining "a" stays.
+        self.assertEqual(studio.files["game.S.A"], "bca")
+
+    async def test_tuple_edit_wrong_length_raises_tool_error(self):
+        studio = FakeStudio(files={"game.S.A": "hello"})
+        with self.assertRaises(ToolError) as ctx:
+            await update_script(studio, "game.S.A", [("only-one",)])
+        self.assertEqual(ctx.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("edits[0]", str(ctx.exception))
+
+    async def test_replace_all_string_false_is_false(self):
+        studio = FakeStudio(files={"game.S.A": "foo foo"})
+        with self.assertRaises(ToolError):
+            await update_script(
+                studio,
+                "game.S.A",
+                [{"old_string": "foo", "new_string": "bar", "replace_all": "false"}],
+                skip_missing=False,
+            )
+        # "false" means do not replace all; ambiguous match should be rejected.
+        self.assertEqual(studio.files["game.S.A"], "foo foo")
+
     async def test_replace_all_camel_case_alias(self):
         studio = FakeStudio(files={"game.S.A": "a,a,a"})
         result = await update_script(
@@ -365,6 +426,15 @@ class TestConsoleWatch(unittest.IsolatedAsyncioTestCase):
         studio.console_lines = ["new1"]
         out = await watch.poll(studio)
         self.assertEqual(out["new_lines"], ["new1"])
+
+    async def test_rotation_overlap_keeps_new_lines(self):
+        # M-22: when the console buffer rotates but keeps overlap, return only new tail.
+        watch = _ConsoleWatch()
+        watch._last_lines = ["a", "b", "c", "d"]
+        studio = FakeStudio()
+        studio.console_lines = ["c", "d", "e", "f"]
+        out = await watch.poll(studio)
+        self.assertEqual(out["new_lines"], ["e", "f"])
 
     def test_get_watch_state_persistent(self):
         ext_mod._WATCH_STATES.clear()

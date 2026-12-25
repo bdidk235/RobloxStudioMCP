@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import re
 import sys
@@ -41,6 +42,7 @@ from typing import (
 )
 
 from .client import MCPClient
+from .errors import JSONRPCError
 from .extended.errors import ToolError, WITNESS_MISMATCH, classify, describe
 from .roblox import default_args, default_command, default_shell
 from .types import Tool
@@ -400,7 +402,12 @@ async def _call_extended_write(
     arguments: Dict[str, Any],
 ) -> Dict[str, Any]:
     target_path: str = _require_str(arguments, "target_path")
-    content: str = arguments.get("content", "")
+    if "content" not in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "content is required. Pass an empty string (\"\" ) to blank a script.",
+        )
+    content = arguments["content"]
     if not isinstance(content, str):
         # Empty content is legal here - it blanks a script - so only the type
         # is checked, and the message says which type.
@@ -410,7 +417,9 @@ async def _call_extended_write(
             f"Use \"\" to blank a script.",
         )
     class_name: Optional[str] = arguments.get("className")
-    create_if_missing: bool = arguments.get("create_if_missing", False)
+    create_if_missing = arguments.get("create_if_missing", False)
+    if not isinstance(create_if_missing, bool):
+        raise ToolError("INVALID_ARGUMENT", f"create_if_missing must be a boolean, got {describe(create_if_missing)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
 
     # The shared client is not closed here: the server owns it for its whole
@@ -439,9 +448,15 @@ async def _call_extended_update(
             f"edits must be a non-empty list, got {describe(edits_raw)}. "
             f"Send [{{\"old_string\": ..., \"new_string\": ...}}].",
         )
-    skip_missing: bool = arguments.get("skip_missing", True)
-    skip_no_ops: bool = arguments.get("skip_no_ops", True)
-    strict: bool = bool(arguments.get("strict", False))
+    skip_missing = arguments.get("skip_missing", True)
+    if not isinstance(skip_missing, bool):
+        raise ToolError("INVALID_ARGUMENT", f"skip_missing must be a boolean, got {describe(skip_missing)}.")
+    skip_no_ops = arguments.get("skip_no_ops", True)
+    if not isinstance(skip_no_ops, bool):
+        raise ToolError("INVALID_ARGUMENT", f"skip_no_ops must be a boolean, got {describe(skip_no_ops)}.")
+    strict = arguments.get("strict", False)
+    if not isinstance(strict, bool):
+        raise ToolError("INVALID_ARGUMENT", f"strict must be a boolean, got {describe(strict)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
 
     # Was annotated `Sequence`, which has no `append`. The annotation was wrong,
@@ -449,6 +464,7 @@ async def _call_extended_update(
     # type checking, and a good example of why - the mismatch was invisible to
     # every runtime path here.
     edits: List[Dict[str, Any]] = []
+    allowed_edit_keys = {"old_string", "new_string", "replace_all", "oldString", "newString", "replaceAll"}
     for index, e in enumerate(edits_raw):
         # Each message names the offending index and shows the received value.
         # "Each edit must be {old_string, new_string}" is unactionable from a
@@ -459,6 +475,14 @@ async def _call_extended_update(
                 "INVALID_ARGUMENT",
                 f"edits[{index}] must be an object "
                 f"{{old_string, new_string}}, got {describe(e)}.",
+            )
+        unknown = sorted(set(e) - allowed_edit_keys)
+        if unknown:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"edits[{index}] has unknown key(s): {', '.join(unknown)}. "
+                f"Accepted: old_string, new_string, replace_all.",
+                unknown=unknown,
             )
         old_string = e.get("old_string", e.get("oldString"))
         new_string = e.get("new_string", e.get("newString"))
@@ -474,7 +498,12 @@ async def _call_extended_update(
                 f"edits[{index}].new_string must be a string "
                 f"(it may be \"\"), got {describe(new_string)}.",
             )
-        replace_all = bool(e.get("replace_all", e.get("replaceAll", False)))
+        replace_all = e.get("replace_all", e.get("replaceAll", False))
+        if not isinstance(replace_all, bool):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"edits[{index}].replace_all must be a boolean, got {describe(replace_all)}.",
+            )
         edits.append(
             {"old_string": old_string, "new_string": new_string, "replace_all": replace_all}
         )
@@ -606,7 +635,9 @@ _EXTENDED_TOOLS.extend(
                     "max_lines": {
                         "type": "integer",
                         "default": 200,
-                        "description": "Cap on returned lines, keeping the newest.",
+                        "minimum": 1,
+                        "maximum": 5000,
+                        "description": "Cap on returned lines (1-5000), keeping the newest.",
                     },
                     "studio_id": {
                         "type": "string",
@@ -1075,13 +1106,24 @@ async def _call_script_search_read(
     from .extended.extensions import script_search_and_read
 
     root_path: str = _require_str(arguments, "root_path")
-    query: Optional[str] = arguments.get("query")
-    max_results: int = arguments.get("max_results", 10)
+    query = arguments.get("query")
+    if query is not None and not isinstance(query, str):
+        raise ToolError("INVALID_ARGUMENT", f"query must be a string, got {describe(query)}.")
+    max_results_raw = arguments.get("max_results", 10)
+    if isinstance(max_results_raw, bool) or not isinstance(max_results_raw, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_results must be an integer, got {describe(max_results_raw)}.")
+    if max_results_raw < 1 or max_results_raw > 200:
+        raise ToolError("INVALID_ARGUMENT", f"max_results must be between 1 and 200, got {max_results_raw}.")
+    max_results = max_results_raw
     max_chars_raw = arguments.get("max_chars_per_source", arguments.get("maxCharsPerSource", 2000))
-    try:
-        max_chars_per_source = int(max_chars_raw)
-    except (TypeError, ValueError):
-        max_chars_per_source = 2000
+    if max_chars_raw is None:
+        max_chars_per_source = None
+    elif isinstance(max_chars_raw, bool) or not isinstance(max_chars_raw, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_chars_per_source must be an integer or null, got {describe(max_chars_raw)}.")
+    elif max_chars_raw < 0:
+        raise ToolError("INVALID_ARGUMENT", f"max_chars_per_source must be >= 0, got {max_chars_raw}.")
+    else:
+        max_chars_per_source = max_chars_raw
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     results = await script_search_and_read(
@@ -1103,10 +1145,18 @@ async def _call_insert_asset(
     from .extended.extensions import insert_asset_from_file
 
     file_path: str = _require_str(arguments, "file_path")
-    file_type: str = arguments.get("file_type", "script")
-    asset_name: Optional[str] = arguments.get("asset_name")
-    parent_path: str = arguments.get("parent_path", "game.Workspace")
-    className: str = arguments.get("className", "Script")
+    file_type = arguments.get("file_type", "script")
+    if not isinstance(file_type, str):
+        raise ToolError("INVALID_ARGUMENT", f"file_type must be a string, got {describe(file_type)}.")
+    asset_name = arguments.get("asset_name")
+    if asset_name is not None and not isinstance(asset_name, str):
+        raise ToolError("INVALID_ARGUMENT", f"asset_name must be a string, got {describe(asset_name)}.")
+    parent_path = arguments.get("parent_path", "game.Workspace")
+    if not isinstance(parent_path, str):
+        raise ToolError("INVALID_ARGUMENT", f"parent_path must be a string, got {describe(parent_path)}.")
+    className = arguments.get("className", "Script")
+    if not isinstance(className, str):
+        raise ToolError("INVALID_ARGUMENT", f"className must be a string, got {describe(className)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await insert_asset_from_file(
@@ -1135,65 +1185,77 @@ async def _call_watch_output(
 
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
+
+    pattern = arguments.get("pattern")
+    rx = None
+    if pattern is not None:
+        if not isinstance(pattern, str):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"pattern must be a string, got {describe(pattern)}.",
+            )
+        if len(pattern) > 256:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"pattern is too long ({len(pattern)} chars); max is 256.",
+            )
+        # Reject nested-quantifier constructs that commonly trigger catastrophic backtracking.
+        if re.search(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*[+*{]", pattern):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                "pattern is too complex (nested quantifiers are not allowed).",
+            )
+        try:
+            rx = re.compile(pattern)
+        except re.error as exc:
+            raise ToolError("INVALID_ARGUMENT", f"bad pattern: {exc}") from None
+
+    raw_cap = arguments.get("max_lines")
+    if raw_cap is None:
+        cap = 200
+    elif isinstance(raw_cap, bool) or not isinstance(raw_cap, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"max_lines must be an integer, got {describe(raw_cap)}",
+        )
+    else:
+        cap = raw_cap
+    if cap < 1 or cap > 5000:
+        # Says what to send instead: 0 means "no lines" and is refused on
+        # purpose, because the falsy-default bug it used to trigger returned
+        # 200 lines to a caller who asked for none.  The upper bound keeps a
+        # single poll from materialising an unbounded in-memory copy.
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"max_lines must be between 1 and 5000, got {describe(raw_cap)}. "
+            f"Omit it for the default of 200.",
+        )
+
     # Key by the resolved Studio, never by the call shape. An omitted pin must
     # share the explicit pin's cursor: keying it "default" gives one Studio two
     # cursors (the second poll re-reports everything), and when that Studio
     # closes, the "default" cursor migrates to whatever attaches next and
     # silently skips its earlier lines. Ids are re-minted per restart, so a new
     # id correctly starts a fresh cursor on a new console.
+    if studio_id is not None and not isinstance(studio_id, str):
+        raise ToolError("INVALID_ARGUMENT", f"studio_id must be a string, got {describe(studio_id)}.")
+    if isinstance(studio_id, str):
+        studio_id = studio_id.strip() or None
     resolved = studio_id or await studio.resolve_studio_id()
+    studio.set_studio_id(resolved)
     result = await watch_output(studio, watch_state=get_watch_state(resolved))
 
     # `watch_output` returns `new_lines` as a real list, already split by the
     # watch, so there is nothing to split here.
-    #
-    # This previously read `result["text"]` - a key this dict does not have. Its
-    # keys are `new_lines`, `total_lines` and `last_line`. `dict.get` returned the
-    # `""` default, the split produced no lines, and the tool returned
-    # `{"returned": 0, "total_seen": 0}` on **every call** while reporting
-    # `isError: false`. Live confirmation: `total_seen: 0` with a real console
-    # behind it. It survived because the only test on this tool asserted its
-    # *description*.
-    #
-    # The literal-`\n` split is kept below for the raw-client shape, which is
-    # the case the original comment was written for: the console arrives as ONE
-    # line with literal escapes, so splitting on a real newline finds nothing.
     raw_lines = result.get("new_lines")
     if isinstance(raw_lines, list):
         lines = [str(ln) for ln in raw_lines if str(ln).strip()]
     else:
         lines = [ln for ln in str(result.get("text", "")).split("\\n") if ln.strip()]
 
-    pattern = arguments.get("pattern")
     matched = lines
-    if pattern:
-        try:
-            rx = re.compile(str(pattern))
-        except re.error as exc:
-            raise ToolError("INVALID_ARGUMENT", f"bad pattern: {exc}") from None
+    if rx is not None:
         matched = [ln for ln in lines if rx.search(ln)]
-
-    # `or 200` would treat a requested 0 as absent, because 0 is falsy, and
-    # silently return 200 lines to a caller who asked for none. An explicit
-    # `is None` test is the difference between an honest default and a default
-    # in disguise - which is the same defect request P0.2a is about, reached
-    # from the other direction.
-    raw_cap = arguments.get("max_lines")
-    try:
-        cap = 200 if raw_cap is None else int(raw_cap)
-    except (TypeError, ValueError):
-        raise ToolError(
-            "INVALID_ARGUMENT", f"max_lines must be an integer, got {describe(raw_cap)}"
-        ) from None
-    if cap < 1:
-        # Says what to send instead: 0 means "no lines" and is refused on
-        # purpose, because the falsy-default bug it used to trigger returned
-        # 200 lines to a caller who asked for none.
-        raise ToolError(
-            "INVALID_ARGUMENT",
-            f"max_lines must be at least 1, got {describe(raw_cap)}. "
-            f"Omit it for the default of 200.",
-        )
     shown = matched[-cap:]
 
     return {
@@ -1214,8 +1276,31 @@ async def _call_run_tests(
 ) -> Dict[str, Any]:
     from .extended.extensions import run_tests
 
-    test_paths: Optional[List[str]] = arguments.get("test_paths")
-    wait_seconds: float = float(arguments.get("wait_seconds", 2.0))
+    test_paths = arguments.get("test_paths")
+    if test_paths is not None:
+        if not isinstance(test_paths, list) or not all(isinstance(p, str) and p for p in test_paths):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"test_paths must be a list of non-empty strings, got {describe(test_paths)}.",
+            )
+    raw_wait = arguments.get("wait_seconds", 2.0)
+    if isinstance(raw_wait, bool):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        )
+    try:
+        wait_seconds = float(raw_wait)
+    except (TypeError, ValueError):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        ) from None
+    if not math.isfinite(wait_seconds) or wait_seconds < 0 or wait_seconds > 120:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be between 0 and 120, got {describe(raw_wait)}.",
+        )
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await run_tests(studio, test_paths=test_paths, wait_seconds=wait_seconds)
@@ -1231,15 +1316,73 @@ async def _call_playtest_report(
     """A machine-readable verdict report over the existing play-test run."""
     from .extended.extensions import playtest_report
 
+    test_paths = arguments.get("test_paths")
+    if test_paths is not None:
+        if not isinstance(test_paths, list) or not all(isinstance(p, str) and p for p in test_paths):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"test_paths must be a list of non-empty strings, got {describe(test_paths)}.",
+            )
+    targets = arguments.get("targets")
+    raw_attempts = arguments.get("attempts", 1)
+    if isinstance(raw_attempts, bool) or not isinstance(raw_attempts, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"attempts must be an integer, got {describe(raw_attempts)}.",
+        )
+    attempts = raw_attempts
+    if attempts < 1:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"attempts must be >= 1, got {describe(raw_attempts)}.",
+        )
+    raw_wait = arguments.get("wait_seconds", 2.0)
+    if isinstance(raw_wait, bool):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        )
+    try:
+        wait_seconds = float(raw_wait)
+    except (TypeError, ValueError):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be a number, got {describe(raw_wait)}.",
+        ) from None
+    if not math.isfinite(wait_seconds) or wait_seconds < 0 or wait_seconds > 120:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"wait_seconds must be between 0 and 120, got {describe(raw_wait)}.",
+        )
+    raw_timeout = arguments.get("timeout_seconds")
+    timeout_seconds = None
+    if raw_timeout is not None:
+        if isinstance(raw_timeout, bool):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            )
+        try:
+            timeout_seconds = float(raw_timeout)
+        except (TypeError, ValueError):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            ) from None
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"timeout_seconds must be a number > 0, got {describe(raw_timeout)}.",
+            )
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     report = await playtest_report(
         studio,
-        test_paths=arguments.get("test_paths"),
-        targets=arguments.get("targets"),
-        attempts=arguments.get("attempts", 1),
-        wait_seconds=arguments.get("wait_seconds", 2.0),
-        timeout_seconds=arguments.get("timeout_seconds"),
+        test_paths=test_paths,
+        targets=targets,
+        attempts=attempts,
+        wait_seconds=wait_seconds,
+        timeout_seconds=timeout_seconds,
     )
     return {
         "content": [{"type": "text", "text": json.dumps(report, indent=2)}],
@@ -1253,7 +1396,9 @@ async def _call_execute_file(
     from .extended.extensions import execute_luau_from_file
 
     file_path: str = _require_str(arguments, "file_path")
-    datamodel_type: str = arguments.get("datamodel_type", "Edit")
+    datamodel_type = arguments.get("datamodel_type", "Edit")
+    if not isinstance(datamodel_type, str) or not datamodel_type.strip():
+        raise ToolError("INVALID_ARGUMENT", f"datamodel_type must be a non-empty string, got {describe(datamodel_type)}.")
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     result = await execute_luau_from_file(
@@ -1339,6 +1484,7 @@ async def _call_wait_for(
     elif (
         isinstance(raw_timeout, bool)
         or not isinstance(raw_timeout, (int, float))
+        or not math.isfinite(float(raw_timeout))
         or not raw_timeout > 0
     ):
         raise ToolError(
@@ -1349,7 +1495,15 @@ async def _call_wait_for(
     else:
         timeout = float(raw_timeout)
     raw_datamodel = arguments.get("datamodel_type")
-    datamodel = "Edit" if raw_datamodel is None else str(raw_datamodel)
+    if raw_datamodel is None:
+        datamodel = "Edit"
+    elif not isinstance(raw_datamodel, str) or not raw_datamodel.strip():
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "datamodel_type must be a non-empty string, got %s." % describe(raw_datamodel),
+        )
+    else:
+        datamodel = raw_datamodel
     studio = _RobloxStudio(
         client=client, studio_id=arguments.get("studio_id")
     )
@@ -1692,13 +1846,21 @@ async def _call_skill(
         return {"content": [{"type": "text", "text": text}], "isError": False, "is_error": False}
     try:
         text, _meta = call_skill(name)
-    except SkillError:
+    except SkillError as exc:
         # Only this package's rsx-* set is local. Anything else may be
         # Studio's: its own rbx-* skills, or one created in Studio - whose
         # dialog refuses the rbx- prefix outright, so keying the relay on
         # that prefix made every skill a user could create unreachable.
         if name.startswith("rsx-"):
-            raise
+            msg = str(exc)
+            if msg.startswith("no skill named "):
+                raise ToolError(
+                    "NOT_FOUND",
+                    msg,
+                    tool="extended_skill",
+                    skill_name=name,
+                ) from exc
+            raise ToolError("INVALID_ARGUMENT", msg, tool="extended_skill", skill_name=name) from exc
         text = await _relay_builtin_skill(client, name, studio_id)
     return {"content": [{"type": "text", "text": text}], "isError": False, "is_error": False}
 
@@ -1764,12 +1926,20 @@ async def _call_capture(
 ) -> Dict[str, Any]:
     from .extended.capture import capture_png
 
-    save_path: Optional[str] = arguments.get("save_path")
+    raw_save_path = arguments.get("save_path")
+    if raw_save_path is not None and not isinstance(raw_save_path, str):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"save_path must be a string, got {describe(raw_save_path)}.",
+        )
+    save_path: Optional[str] = raw_save_path
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
+    resolved = await studio.resolve_studio_id()
+    studio.set_studio_id(resolved)
     result = await capture_png(studio, save_path=save_path)
     # Echo the target so a caller never re-derives which Studio answered.
-    result["studio_id"] = studio_id or studio.studio_id
+    result["studio_id"] = resolved
     return {
         "content": [{"type": "text", "text": json.dumps(result, indent=2)}],
         "isError": False, "is_error": False,
@@ -1830,6 +2000,13 @@ async def _call_list_studios(
     refresh = bool(arguments.get("refresh", True))
     selector = arguments.get("resolve")
     if isinstance(selector, dict):
+        unknown = sorted(set(selector) - {"debug_id", "name", "place_id"})
+        if unknown:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"resolve has unknown key(s): {', '.join(unknown)}. Accepted: debug_id, name, place_id.",
+                unknown=unknown,
+            )
         result: Any = resolve(
             debug_id=selector.get("debug_id"),
             name=selector.get("name"),
@@ -1920,6 +2097,8 @@ async def _guard_screen_capture(
     them. Never pick one. Non-fatal notes append to the per-request ``notes``
     list supplied by dispatch (None for direct callers).
     """
+    if not isinstance(arguments, dict):
+        return
     if arguments.get("studio_id"):
         return
     studio = _RobloxStudio(client=client, studio_id=None)
@@ -2178,33 +2357,52 @@ def _disabled_tool_names(client: MCPClient) -> set:
 
 
 def _send(message: Dict[str, Any]) -> None:
-    sys.stdout.buffer.write(
-        (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
-            "utf-8"
+    try:
+        sys.stdout.buffer.write(
+            (json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            )
         )
-    )
-    sys.stdout.buffer.flush()
+        sys.stdout.buffer.flush()
+    except BrokenPipeError:
+        return
 
 
 async def _handle_message(
-    client: MCPClient, message: Dict[str, Any]
+    client: MCPClient, message: Dict[str, Any], *, send: Any = None
 ) -> None:
-    if "method" not in message:
+    if send is None:
+        async def _send_async(msg: Dict[str, Any]) -> None:
+            _send(msg)
+        send_fn = _send_async
+    else:
+        send_fn = send
+    if not isinstance(message, dict) or "method" not in message:
         return
 
     method = message.get("method")
     has_id = "id" in message
-    params = message.get("params") or {}
+    if not isinstance(method, str):
+        if has_id:
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32600, "message": "Invalid Request: method must be a string"}})
+        return
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        if has_id:
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+        return
 
     if method == "initialize":
         if has_id:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "result": {
                         "protocolVersion": client.protocol_version,
-                        "capabilities": client.capabilities,
+                        "capabilities": {"tools": {"listChanged": False}},
                         "serverInfo": client.server_info,
                     },
                 }
@@ -2216,7 +2414,7 @@ async def _handle_message(
 
     if method == "ping":
         if has_id:
-            _send({"jsonrpc": "2.0", "id": message["id"], "result": {}})
+            await send_fn({"jsonrpc": "2.0", "id": message["id"], "result": {}})
         return
 
     if method == "tools/list":
@@ -2224,12 +2422,30 @@ async def _handle_message(
             return
         try:
             base = await client.request("tools/list", params)
+        except JSONRPCError as exc:
+            await send_fn(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+                }
+            )
+            return
         except Exception as exc:  # noqa: BLE001 - classified below
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
+                }
+            )
+            return
+        if not isinstance(base, dict):
+            await send_fn(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32603, "message": "Invalid upstream tools/list result: expected object"},
                 }
             )
             return
@@ -2238,7 +2454,9 @@ async def _handle_message(
         # place it is made. `_STEERS` is mirrored in `contract/tools.json` and the
         # suite asserts the two agree, because a drift here is a model using the
         # worse tool forever and nothing anywhere reports it.
-        base_tools = base.get("tools") or []
+        base_tools = base.get("tools")
+        if not isinstance(base_tools, list):
+            base_tools = []
         annotated = []
         for t in base_tools:
             steer = (
@@ -2272,16 +2490,24 @@ async def _handle_message(
         disabled = _disabled_tool_names(client)
         if disabled:
             base_tools = [
-                t for t in base_tools if t.get("name") not in disabled
+                t for t in base_tools
+                if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
             extended_dicts = [
-                t for t in extended_dicts if t.get("name") not in disabled
+                t for t in extended_dicts
+                if not (isinstance(t, dict) and t.get("name") in disabled)
             ]
-        _send(
+        # Preserve unknown top-level fields from the upstream tools/list result.
+        result_payload = {k: v for k, v in base.items() if k != "tools"}
+        result_payload["tools"] = base_tools + extended_dicts
+        next_cursor = base.get("nextCursor")
+        if next_cursor is not None:
+            result_payload["nextCursor"] = next_cursor
+        await send_fn(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],
-                "result": {"tools": base_tools + extended_dicts},
+                "result": result_payload,
             }
         )
         return
@@ -2290,14 +2516,34 @@ async def _handle_message(
         if not has_id:
             return
         name = (params or {}).get("name")
-        arguments = (params or {}).get("arguments") or {}
+        if not isinstance(name, str):
+            await send_fn(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32602, "message": "Invalid params: tool name must be a string"},
+                }
+            )
+            return
+        arguments = (params or {}).get("arguments")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            await send_fn(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32602, "message": "Invalid params: arguments must be an object"},
+                }
+            )
+            return
 
         # Before any dispatch, extended or relayed. A disabled tool must not run
         # its handler at all, and putting the check here keeps it ahead of the
         # extended-name priority below rather than racing it.
         disabled = _disabled_tool_names(client)
         if name in disabled:
-            _send(
+            await send_fn(
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
@@ -2314,7 +2560,7 @@ async def _handle_message(
             try:
                 _reject_unknown_arguments(name, arguments)
             except ToolError as exc:
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
@@ -2323,13 +2569,13 @@ async def _handle_message(
             try:
                 result = await _EXTENDED_HANDLERS[name](client, arguments)
             except Exception as exc:  # noqa: BLE001 - classified below
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
                 })
                 return
-            _send(
+            await send_fn(
                 {"jsonrpc": "2.0", "id": message["id"], "result": result}
             )
             return
@@ -2365,7 +2611,7 @@ async def _handle_message(
                 # skips the call path is a test that cannot see this class of bug.
                 await guard(client, arguments, guard_notes)
             except ToolError as exc:
-                _send({
+                await send_fn({
                     "jsonrpc": "2.0",
                     "id": message["id"],
                     "error": _error_payload(exc),
@@ -2375,8 +2621,15 @@ async def _handle_message(
         # Pass through to the underlying Studio MCP.
         try:
             result = await client.request("tools/call", params)
+        except JSONRPCError as exc:
+            await send_fn({
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "error": {"code": exc.code, "message": exc.message, "data": exc.data},
+            })
+            return
         except Exception as exc:  # noqa: BLE001 - classified below
-            _send({
+            await send_fn({
                 "jsonrpc": "2.0",
                 "id": message["id"],
                 "error": _error_payload(exc),
@@ -2395,13 +2648,13 @@ async def _handle_message(
         if guard_notes:
             result = dict(result or {})
             result["proxy_note"] = list(guard_notes)
-        _send(
+        await send_fn(
             {"jsonrpc": "2.0", "id": message["id"], "result": result}
         )
         return
 
     if has_id:
-        _send(
+        await send_fn(
             {
                 "jsonrpc": "2.0",
                 "id": message["id"],
@@ -2411,6 +2664,69 @@ async def _handle_message(
                 },
             }
         )
+
+
+async def _relay_loop(client: MCPClient) -> None:
+    loop = asyncio.get_running_loop()
+    stdin = sys.stdin.buffer
+    pending: dict[Any, asyncio.Task[None]] = {}
+    send_lock = asyncio.Lock()
+
+    async def _send_locked(message: Dict[str, Any]) -> None:
+        async with send_lock:
+            _send(message)
+
+    async def _run_message(message: Dict[str, Any]) -> None:
+        try:
+            await _handle_message(client, message, send=_send_locked)
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:  # noqa: BLE001
+            if "id" in message:
+                await _send_locked(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message["id"],
+                        "error": _error_payload(exc),
+                    }
+                )
+
+    while True:
+        raw = await loop.run_in_executor(None, stdin.readline)
+        if not raw:
+            break
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(message, dict):
+            continue
+        method = message.get("method")
+        if method == "notifications/cancelled":
+            params = message.get("params")
+            if isinstance(params, dict):
+                req_id = params.get("requestId", params.get("id"))
+                task = pending.get(req_id)
+                if task is not None and not task.done():
+                    task.cancel()
+            continue
+        done_ids = [rid for rid, t in pending.items() if t.done()]
+        for rid in done_ids:
+            pending.pop(rid, None)
+        if "id" in message and method not in ("notifications/initialized", "notifications/cancelled"):
+            task = asyncio.create_task(_run_message(message))
+            pending[message["id"]] = task
+        else:
+            await _run_message(message)
+
+    # stdin closed: wait for in-flight request handlers to finish so their
+    # responses are emitted (matches pre-concurrency behavior where EOF was
+    # only observed after the current handler returned).
+    if pending:
+        await asyncio.gather(*pending.values(), return_exceptions=True)
 
 
 async def serve(
@@ -2437,20 +2753,7 @@ async def serve(
         await client.connect()
 
     try:
-        loop = asyncio.get_running_loop()
-        stdin = sys.stdin.buffer
-        while True:
-            raw = await loop.run_in_executor(None, stdin.readline)
-            if not raw:
-                break
-            line = raw.decode("utf-8", errors="replace").strip()
-            if not line:
-                continue
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            await _handle_message(client, message)
+        await _relay_loop(client)
     finally:
         if owns_client:
             await client.close()
