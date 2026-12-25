@@ -70,7 +70,7 @@ _PACKAGE_ROOT = os.path.dirname(_HERE)
 #: package's.
 _PACKAGED_SKILLS = os.path.join(_PACKAGE_ROOT, SKILLS_DIRNAME)
 
-_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
+_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", re.DOTALL)
 _FIELD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$")
 
 
@@ -227,6 +227,8 @@ def load_skills(directory: Optional[str] = None) -> List[Skill]:
         if not entry.endswith(SKILL_SUFFIX) or entry in SKILL_IGNORED:
             continue
         path = os.path.join(root, entry)
+        if not os.path.isfile(path):
+            continue
         with open(path, "r", encoding="utf-8") as handle:
             text = handle.read()
         fields, body = _parse_frontmatter(text, entry)

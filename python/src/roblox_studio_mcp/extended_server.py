@@ -1846,13 +1846,21 @@ async def _call_skill(
         return {"content": [{"type": "text", "text": text}], "isError": False, "is_error": False}
     try:
         text, _meta = call_skill(name)
-    except SkillError:
+    except SkillError as exc:
         # Only this package's rsx-* set is local. Anything else may be
         # Studio's: its own rbx-* skills, or one created in Studio - whose
         # dialog refuses the rbx- prefix outright, so keying the relay on
         # that prefix made every skill a user could create unreachable.
         if name.startswith("rsx-"):
-            raise
+            msg = str(exc)
+            if msg.startswith("no skill named "):
+                raise ToolError(
+                    "NOT_FOUND",
+                    msg,
+                    tool="extended_skill",
+                    skill_name=name,
+                ) from exc
+            raise ToolError("INVALID_ARGUMENT", msg, tool="extended_skill", skill_name=name) from exc
         text = await _relay_builtin_skill(client, name, studio_id)
     return {"content": [{"type": "text", "text": text}], "isError": False, "is_error": False}
 
