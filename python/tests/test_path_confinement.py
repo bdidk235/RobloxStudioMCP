@@ -350,36 +350,23 @@ class ToolsUseTheGuard(unittest.TestCase):
         os.chdir(self._cwd)
         self._tmp.cleanup()
 
-    def test_execute_luau_from_file_refuses_outside_the_root(self):
-        import asyncio
-
-        with self.assertRaises(ToolError) as caught:
-            _drive(
-                execute_luau_from_file(None, "../outside.luau")  # type: ignore[arg-type]
-            )
-        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
-
-    def test_insert_asset_from_file_refuses_outside_the_root(self):
-        import asyncio
-
-        with self.assertRaises(ToolError) as caught:
-            _drive(
-                insert_asset_from_file(None, "../outside.luau")  # type: ignore[arg-type]
-            )
-        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
-
-    def test_refusal_precedes_any_studio_contact(self):
+    def test_execute_luau_from_file_refuses_outside_the_root_before_studio_contact(self):
         # Passing None as the studio would raise AttributeError if the guard ran
         # after connection setup. CAPABILITY_DENIED proves it runs first, which is
         # what stops a refusal from costing a Studio round-trip.
-        import asyncio
-
         with self.assertRaises(ToolError) as caught:
             _drive(
                 execute_luau_from_file(None, "../outside.luau")  # type: ignore[arg-type]
             )
         self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
         self.assertNotEqual(caught.exception.code, INVALID_ARGUMENT)
+
+    def test_insert_asset_from_file_refuses_outside_the_root(self):
+        with self.assertRaises(ToolError) as caught:
+            _drive(
+                insert_asset_from_file(None, "../outside.luau")  # type: ignore[arg-type]
+            )
+        self.assertEqual(caught.exception.code, CAPABILITY_DENIED)
 
 
 class RemovedToolArgumentIsRefused(unittest.TestCase):
