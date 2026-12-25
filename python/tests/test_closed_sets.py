@@ -304,8 +304,12 @@ class ActionEnumsAreHandled(unittest.TestCase):
                     " (handler also has fallthrough)" if fallthrough else "",
                 ),
             )
-            if fallthrough:
-                self.assertTrue(handled, "%s has action fallthrough but no handled actions" % tool.name)
+            # A fallthrough means "unknown action" is present; require that every
+            # enum value is also explicitly handled so the test cannot pass vacuously.
+            self.assertTrue(
+                handled or not action["enum"],
+                "%s has an action enum but no explicit action handlers" % tool.name,
+            )
         self.assertTrue(saw_action_tool, "no extended tool exposed an action enum; test would be vacuous")
 
 

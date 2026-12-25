@@ -256,6 +256,17 @@ def load_skills(directory: Optional[str] = None) -> List[Skill]:
     return out
 
 
+def _xml_escape(text: str) -> str:
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
 def skill_index(skills: Optional[List[Skill]] = None) -> str:
     """Render the catalogue. Deliberately without bodies, to stay cheap."""
     entries = load_skills() if skills is None else skills
@@ -272,9 +283,9 @@ def skill_index(skills: Optional[List[Skill]] = None) -> str:
     lines = ["<available_skills>"]
     for skill in entries:
         lines.append("  <skill>")
-        lines.append(f"    <name>{skill['name']}</name>")
-        lines.append(f"    <source>{skill['source']}</source>")
-        lines.append(f"    <description>{skill['description']}</description>")
+        lines.append(f"    <name>{_xml_escape(skill['name'])}</name>")
+        lines.append(f"    <source>{_xml_escape(skill['source'])}</source>")
+        lines.append(f"    <description>{_xml_escape(skill['description'])}</description>")
         lines.append("  </skill>")
     lines.append("</available_skills>")
     lines.append("")

@@ -236,6 +236,23 @@ class TestLoaderEdgeCases(unittest.IsolatedAsyncioTestCase):
         self.assertIn("No skills given to render", index)
         self.assertNotIn("<available_skills>", index)
 
+    def test_skill_index_escapes_xml_special_characters(self):
+        skills = [
+            {
+                "name": "a<b&c",
+                "description": 'd"e\'f>g',
+                "source": "S&<>'\"",
+                "path": "x",
+                "body": "x",
+                "content": "x",
+            }
+        ]
+        index = skill_index(skills)
+        self.assertIn("<name>a&lt;b&amp;c</name>", index)
+        self.assertIn("<source>S&amp;&lt;&gt;&apos;&quot;</source>", index)
+        self.assertIn("<description>d&quot;e&apos;f&gt;g</description>", index)
+        self.assertNotIn("a<b&c", index)
+
 
 class TestTheLoudFailure(unittest.IsolatedAsyncioTestCase):
     """A missing skills folder has to reach the caller as a failure.

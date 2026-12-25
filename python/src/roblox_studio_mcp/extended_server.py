@@ -1495,7 +1495,15 @@ async def _call_wait_for(
     else:
         timeout = float(raw_timeout)
     raw_datamodel = arguments.get("datamodel_type")
-    datamodel = "Edit" if raw_datamodel is None else str(raw_datamodel)
+    if raw_datamodel is None:
+        datamodel = "Edit"
+    elif not isinstance(raw_datamodel, str) or not raw_datamodel.strip():
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "datamodel_type must be a non-empty string, got %s." % describe(raw_datamodel),
+        )
+    else:
+        datamodel = raw_datamodel
     studio = _RobloxStudio(
         client=client, studio_id=arguments.get("studio_id")
     )
