@@ -120,6 +120,7 @@ class RobloxStudio:
         self._studio_id = self._normalize_studio_id(studio_id)
         self._tools: Dict[str, Tool] = {}
         self._is_singleton = _is_singleton
+        self._loop_id: Optional[int] = None
 
     # ------------------------------------------------------------------ #
     # Construction

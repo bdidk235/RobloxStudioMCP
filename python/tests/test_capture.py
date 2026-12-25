@@ -556,12 +556,14 @@ class TestSavePathConfinement(unittest.IsolatedAsyncioTestCase):
                 )
 
         with tempfile.TemporaryDirectory(suffix="-rbxcapture-outside-dir") as outside_dir:
-            self.assertNotEqual(
-                os.path.commonpath(
-                    [os.path.realpath(outside_dir), os.path.realpath(os.getcwd())]
-                ),
-                os.path.realpath(os.getcwd()),
-            )
+            outside_real = os.path.realpath(outside_dir)
+            root_real = os.path.realpath(os.getcwd())
+            try:
+                same_root = os.path.commonpath([outside_real, root_real]) == root_real
+            except ValueError:
+                # Different drives on Windows means the path is outside cwd root.
+                same_root = False
+            self.assertFalse(same_root)
             before = set(os.listdir(outside_dir))
             with self.assertRaises(ToolError) as ctx:
                 await capture_png(ExplodingStudio(), save_path=outside_dir)

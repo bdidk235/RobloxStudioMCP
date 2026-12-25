@@ -52,7 +52,7 @@ import time
 from typing import Awaitable, Callable, List, Literal, Optional, TypedDict
 from ..roblox import RobloxStudio
 from ..types import CallToolResult
-from .errors import ToolError, classify
+from .errors import ToolError, classify, describe
 
 #: First poll delay, seconds. Small, because most conditions resolve fast.
 MIN_POLL = 0.25

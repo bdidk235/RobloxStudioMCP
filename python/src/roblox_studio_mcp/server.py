@@ -21,7 +21,18 @@ from typing import Any, Dict, Iterable, Optional
 
 from .client import MCPClient
 from .errors import JSONRPCError
+from .extended.errors import classify as _classify
 from .roblox import default_args, default_command, default_shell
+
+
+def _error_payload(exc: BaseException) -> Dict[str, Any]:
+    """JSON-RPC error payload with a stable string code in data.code."""
+    err = _classify(exc)
+    return {
+        "code": -32000,
+        "message": err.message,
+        "data": {"code": err.code, **err.data},
+    }
 
 
 async def serve(

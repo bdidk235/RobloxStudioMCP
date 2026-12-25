@@ -166,7 +166,7 @@ class MCPClient:
         self._proc: Optional[asyncio.subprocess.Process] = None
         self._read_task: Optional[asyncio.Task] = None
         self._stderr_task: Optional[asyncio.Task] = None
-        self._pending: Dict[int, asyncio.Future] = {}
+        self._pending: Dict[Any, asyncio.Future[Any]] = {}
         # Per-request deadline state, so a progress notification can push the
         # deadline out instead of the whole call dying on a flat timer. Values
         # are `deadline` (movable) and `until` (the absolute ceiling, never
@@ -529,7 +529,7 @@ class MCPClient:
             return
 
         if has_id:
-            msg_id = message.get("id")
+            msg_id: Any = message.get("id")
             # JSON object keys can be strings/ints in practice; reject unhashable.
             try:
                 future = self._pending.get(msg_id)

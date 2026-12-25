@@ -32,6 +32,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import platform
 from .errors import CAPABILITY_DENIED, INVALID_ARGUMENT, NOT_FOUND, UNKNOWN
 
+#: Stable error code used when a download exceeds the safety limit.
+SIZE_LIMIT = "SIZE_LIMIT"
+
 #: The baseplate template place used when ``make_place`` gets no place id.
 DEFAULT_PLACE_ID = 95206881
 
@@ -270,6 +273,7 @@ def _http_get(
                         SIZE_LIMIT,
                         "place download exceeded 256MB safety limit for %s" % url,
                     )
+                raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else bytes(raw or b"")
                 status = int(getattr(response, "status", 200) or 200)
                 encoding = str(response.headers.get("Content-Encoding") or "")
                 break
@@ -297,7 +301,7 @@ def _http_get(
                 body = exc.read()
             except Exception:  # noqa: BLE001 - error body is optional; status is the fact
                 body = b""
-            return int(exc.code), body
+            return int(exc.code), bytes(body) if isinstance(body, (bytes, bytearray)) else b""
         except (urllib.error.URLError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
             raise PlaceDownloadError(
@@ -305,14 +309,14 @@ def _http_get(
             ) from None
     else:
         raise PlaceDownloadError(UNKNOWN, "too many redirects while downloading place")
-    if encoding.lower() == "gzip" or raw[:2] == b"\x1f\x8b":
+    if encoding.lower() == "gzip" or raw_bytes[:2] == b"\x1f\x8b":
         try:
-            raw = gzip.decompress(raw)
+            raw_bytes = gzip.decompress(raw_bytes)
         except (OSError, EOFError):
             raise PlaceDownloadError(
                 UNKNOWN, "Roblox asset delivery returned invalid gzip data."
             ) from None
-    return status, raw
+    return status, raw_bytes
 
 
 def looks_like_place(data: bytes) -> bool:
