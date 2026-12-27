@@ -117,19 +117,23 @@ def parse_lock(text: str) -> Optional[Dict[str, Any]]:
     else:
         fields = lines[:4]
     pid: Optional[int] = None
+    pid_index: Optional[int] = None
     for index, field in enumerate(fields):
         # ASCII digits only; Python's str.isdigit() accepts Unicode digits like "²".
-        if pid is None and field and field.isascii() and field.isdigit():
+        if field and field.isascii() and field.isdigit():
             pid = int(field)
-            if index == 0:
-                break  # the common shape; stop before considering later fields
+            pid_index = index
+            break
     if pid is None:
         return None
+    # If PID is not first, keep positional metadata relative to the fields after it
+    # when available; otherwise preserve legacy positions.
+    meta = fields[pid_index + 1 :] if pid_index is not None and pid_index > 0 else fields
     return {
         "pid": pid,
-        "process": fields[1] if len(fields) > 1 else None,
-        "machine": fields[2] if len(fields) > 2 else None,
-        "session": fields[3] if len(fields) > 3 else None,
+        "process": meta[1] if len(meta) > 1 else (fields[1] if len(fields) > 1 else None),
+        "machine": meta[2] if len(meta) > 2 else (fields[2] if len(fields) > 2 else None),
+        "session": meta[3] if len(meta) > 3 else (fields[3] if len(fields) > 3 else None),
     }
 
 

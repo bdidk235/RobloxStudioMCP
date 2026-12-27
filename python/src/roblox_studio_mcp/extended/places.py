@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 import json
 import os
 import re
@@ -310,12 +311,26 @@ def _http_get(
     else:
         raise PlaceDownloadError(UNKNOWN, "too many redirects while downloading place")
     if encoding.lower() == "gzip" or raw_bytes[:2] == b"\x1f\x8b":
+        limit = 256 * 1024 * 1024 + 1
         try:
-            raw_bytes = gzip.decompress(raw_bytes)
+            with gzip.GzipFile(fileobj=io.BytesIO(raw_bytes)) as gz:
+                raw_bytes = gz.read(limit)
+                if gz.read(1):
+                    raise PlaceDownloadError(
+                        SIZE_LIMIT,
+                        "place download exceeded 256MB safety limit for %s" % url,
+                    )
+        except PlaceDownloadError:
+            raise
         except (OSError, EOFError):
             raise PlaceDownloadError(
                 UNKNOWN, "Roblox asset delivery returned invalid gzip data."
             ) from None
+        if len(raw_bytes) > 256 * 1024 * 1024:
+            raise PlaceDownloadError(
+                SIZE_LIMIT,
+                "place download exceeded 256MB safety limit for %s" % url,
+            )
     return status, raw_bytes
 
 

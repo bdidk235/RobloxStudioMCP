@@ -130,7 +130,11 @@ def _parse_identity(text: str) -> Optional[InBandIdentity]:
     Shared by both channels deliberately. The only thing that differs between
     returning and printing is how the text arrives; the parse is identical, so
     two copies of it would be two things to keep in step.
+
+    The console buffer can contain stale MCPID lines from previous reads; the
+    freshest line is the last one.
     """
+    found: Optional[InBandIdentity] = None
     for raw in text.splitlines():
         line = raw.strip().strip('"')
         start = line.find(_IDENTITY_PREFIX)
@@ -140,16 +144,18 @@ def _parse_identity(text: str) -> Optional[InBandIdentity]:
         if len(fields) < 4:
             continue
         debug_id, name, place_id, game_id = fields[0], fields[1], fields[2], fields[3]
-        return {
+        place_id_text = place_id.strip()
+        game_id_text = game_id.strip()
+        found = {
             "debug_id": debug_id,
             "name": name,
             # Non-numeric is recorded as 0 rather than propagated: an
             # unpublished place really does report 0, and this channel cannot
             # tell "unpublished" from "unparseable".
-            "place_id": int(place_id) if place_id.isdigit() else 0,
-            "game_id": int(game_id) if game_id.isdigit() else 0,
+            "place_id": int(place_id_text) if place_id_text.isascii() and place_id_text.lstrip("-").isdigit() else 0,
+            "game_id": int(game_id_text) if game_id_text.isascii() and game_id_text.lstrip("-").isdigit() else 0,
         }
-    return None
+    return found
 
 
 class InBandIdentity(TypedDict):

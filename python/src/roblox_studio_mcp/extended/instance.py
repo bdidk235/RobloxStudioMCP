@@ -628,7 +628,14 @@ def make_throwaway_place_info(place_id: Optional[int] = None) -> Dict[str, Any]:
         prefix=THROWAWAY_PREFIX, suffix=THROWAWAY_SUFFIX
     )
     os.close(handle)
-    shutil.copyfile(source, target)
+    try:
+        shutil.copyfile(source, target)
+    except Exception:
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+        raise
     return {
         "place_path": target,
         "place_id": pid,
@@ -1602,17 +1609,37 @@ async def _resolve_by_console_token(
 
     directory = logid.log_dir()
     owner_log: Optional[str] = None
-    if os.path.isdir(directory):
-        for entry in sorted(os.listdir(directory), reverse=True):
+    if await asyncio.to_thread(os.path.isdir, directory):
+        try:
+            entries = await asyncio.to_thread(os.listdir, directory)
+        except OSError:
+            entries = []
+        def _contains(path: str, needle: str) -> bool:
+            # Read in worker thread (not event loop). Stream chunks to avoid
+            # loading an entire log into memory at once.
+            try:
+                with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+                    tail = ""
+                    while True:
+                        chunk = handle.read(1024 * 1024)
+                        if not chunk:
+                            return False
+                        hay = tail + chunk
+                        if needle in hay:
+                            return True
+                        tail = hay[-(len(needle) - 1):] if len(needle) > 1 else ""
+            except OSError:
+                return False
+        for entry in sorted(entries, reverse=True):
             if logid.LOG_STAMP_RE.search(entry) and entry.endswith(".log"):
-                path = os.path.join(directory, entry)
+                log_path = os.path.join(directory, entry)
                 try:
-                    with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-                        if token in handle.read():
-                            owner_log = entry
-                            break
-                except OSError:
-                    continue
+                    found = await asyncio.to_thread(_contains, log_path, token)
+                except Exception:
+                    found = False
+                if found:
+                    owner_log = entry
+                    break
     if owner_log is None:
         return {"resolved": False, "error": "join token did not appear in any Studio log"}
 
@@ -1767,7 +1794,7 @@ async def _independent_witness(target: int) -> Dict[str, Any]:
     lock_ids = sorted(int(p) for p in live)
     attached_text = ", ".join(str(p) for p in attached_ids) or "nothing"
     lock_text = ", ".join(str(p) for p in lock_ids) or "nothing"
-    if attached or live:
+    if attached_ids or lock_ids:
         return {
             "ok": False,
             "code": WITNESS_MISMATCH,

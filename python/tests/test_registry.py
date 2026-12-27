@@ -220,6 +220,13 @@ class ChannelOrder(RegistryTestCase):
     async def test_a_truncated_line_is_not_an_identity(self):
         self.assertIsNone(registry._parse_identity("MCPID\t0_1\tOnlyTwo"))
 
+    async def test_prefers_last_mcpid_line_when_console_contains_stale_output(self):
+        text = "MCPID\t0_old\tOldPlace\t1\t2\nnoise\nMCPID\t0_new\tNewPlace\t3\t4\n"
+        self.assertEqual(
+            registry._parse_identity(text),
+            {"debug_id": "0_new", "name": "NewPlace", "place_id": 3, "game_id": 4},
+        )
+
 
 class TestRecord(RegistryTestCase):
     def test_keys_by_debug_id(self):
