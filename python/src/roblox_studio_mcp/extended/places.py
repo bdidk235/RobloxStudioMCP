@@ -263,18 +263,36 @@ def _http_get(
         try:
             with opener.open(request, timeout=timeout) as response:
                 # Bound reads defensively (supports file-like mocks with/without size arg).
-                limit = 256 * 1024 * 1024 + 1
+                limit = 256 * 1024 * 1024
                 read = getattr(response, "read")
+                chunks: list[bytes] = []
+                total = 0
                 try:
-                    raw = read(limit)
+                    while total <= limit:
+                        chunk = read(min(1024 * 1024, limit - total + 1))
+                        if not chunk:
+                            break
+                        if not isinstance(chunk, (bytes, bytearray)):
+                            chunk = bytes(chunk)
+                        chunks.append(bytes(chunk))
+                        total += len(chunk)
+                        if total > limit:
+                            raise PlaceDownloadError(
+                                SIZE_LIMIT,
+                                "place download exceeded 256MB safety limit for %s" % url,
+                            )
                 except TypeError:
+                    # Fallback for odd read() signatures: still bounded.
                     raw = read()
-                if isinstance(raw, (bytes, bytearray)) and len(raw) > 256 * 1024 * 1024:
-                    raise PlaceDownloadError(
-                        SIZE_LIMIT,
-                        "place download exceeded 256MB safety limit for %s" % url,
-                    )
-                raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else bytes(raw or b"")
+                    raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else bytes(raw or b"")
+                    if len(raw_bytes) > limit:
+                        raise PlaceDownloadError(
+                            SIZE_LIMIT,
+                            "place download exceeded 256MB safety limit for %s" % url,
+                        )
+                    chunks = [raw_bytes]
+                    total = len(raw_bytes)
+                raw_bytes = b"".join(chunks)
                 status = int(getattr(response, "status", 200) or 200)
                 encoding = str(response.headers.get("Content-Encoding") or "")
                 break

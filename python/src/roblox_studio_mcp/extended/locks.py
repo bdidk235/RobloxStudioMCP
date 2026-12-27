@@ -128,12 +128,23 @@ def parse_lock(text: str) -> Optional[Dict[str, Any]]:
         return None
     # If PID is not first, keep positional metadata relative to the fields after it
     # when available; otherwise preserve legacy positions.
-    meta = fields[pid_index + 1 :] if pid_index is not None and pid_index > 0 else fields
+    if pid_index is not None and pid_index > 0:
+        after = fields[pid_index + 1 :]
+        if after:
+            # Metadata follows the PID (e.g. garbage|pid|process|machine|session).
+            return {
+                "pid": pid,
+                "process": after[0] if len(after) > 0 else None,
+                "machine": after[1] if len(after) > 1 else None,
+                "session": after[2] if len(after) > 2 else None,
+            }
+        # PID was appended after metadata (legacy odd shape) - keep legacy positions.
+    meta = fields
     return {
         "pid": pid,
-        "process": meta[1] if len(meta) > 1 else (fields[1] if len(fields) > 1 else None),
-        "machine": meta[2] if len(meta) > 2 else (fields[2] if len(fields) > 2 else None),
-        "session": meta[3] if len(meta) > 3 else (fields[3] if len(fields) > 3 else None),
+        "process": meta[1] if len(meta) > 1 else None,
+        "machine": meta[2] if len(meta) > 2 else None,
+        "session": meta[3] if len(meta) > 3 else None,
     }
 
 

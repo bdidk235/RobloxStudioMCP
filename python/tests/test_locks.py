@@ -54,9 +54,19 @@ class ParseLock(unittest.TestCase):
         self.assertTrue(got["session"])
 
     def test_finds_the_pid_when_it_is_not_the_first_field(self):
-        self.assertEqual(
-            locks.parse_lock(LOCK_OTHER_USER_FIRST)["pid"], 77
-        )
+        got = locks.parse_lock(LOCK_OTHER_USER_FIRST)
+        self.assertEqual(got["pid"], 77)
+        # Metadata follows the PID in this shape; do not shift it.
+        self.assertEqual(got["process"], "RobloxStudioBeta")
+        self.assertEqual(got["machine"], "WORKSTATION")
+        self.assertEqual(got["session"], "6cc6718a-7802-46dd-a529-5a5b57dacc35")
+
+    def test_metadata_after_nonfirst_pid_is_preserved(self):
+        got = locks.parse_lock("garbage | 1234 | proc | machine | session-guid | \n")
+        self.assertEqual(got["pid"], 1234)
+        self.assertEqual(got["process"], "proc")
+        self.assertEqual(got["machine"], "machine")
+        self.assertEqual(got["session"], "session-guid")
 
     def test_garbage_is_none_not_a_guess(self):
         for text in ("", "   \n", "no digits at all here\n", "\x00\x01"):
