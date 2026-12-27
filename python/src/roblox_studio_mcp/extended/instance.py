@@ -1611,14 +1611,15 @@ async def _resolve_by_console_token(
     owner_log: Optional[str] = None
     if await asyncio.to_thread(os.path.isdir, directory):
         try:
-            entries = await asyncio.to_thread(os.listdir, directory)
+            raw_entries = await asyncio.to_thread(os.listdir, directory)
         except OSError:
-            entries = []
-        def _contains(path: str, needle: str) -> bool:
+            raw_entries = []
+        entries = [os.fsdecode(entry) for entry in raw_entries]
+        def _contains(log_path: str, needle: str) -> bool:
             # Read in worker thread (not event loop). Stream chunks to avoid
             # loading an entire log into memory at once.
             try:
-                with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+                with open(log_path, "r", encoding="utf-8", errors="ignore") as handle:
                     tail = ""
                     while True:
                         chunk = handle.read(1024 * 1024)
