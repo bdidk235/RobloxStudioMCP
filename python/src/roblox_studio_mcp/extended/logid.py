@@ -1068,11 +1068,14 @@ def read_open_outcome(path: str) -> Optional[Dict[str, Any]]:
     """
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            text = handle.read(MAX_LOG_READ_BYTES + 1)[:MAX_LOG_READ_BYTES]
+            raw = handle.read(MAX_LOG_READ_BYTES + 1)
+            truncated = len(raw) > MAX_LOG_READ_BYTES
+            text = raw[:MAX_LOG_READ_BYTES]
     except OSError:
         return None
     outcome = open_outcome(text)
     outcome["log"] = platform.basename(path)
+    outcome["truncated"] = truncated
     return outcome
 
 
