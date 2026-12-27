@@ -1088,11 +1088,17 @@ async def _call_tree_snapshot(
     from .extended.snapshot import DEFAULT_DEPTH, DEFAULT_NODES, snapshot
 
     studio = _RobloxStudio(client=client, studio_id=arguments.get("studio_id"))
+    raw_max_depth = arguments.get("max_depth", DEFAULT_DEPTH)
+    if isinstance(raw_max_depth, bool) or not isinstance(raw_max_depth, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_depth must be an integer, got {describe(raw_max_depth)}.")
+    raw_max_nodes = arguments.get("max_nodes", DEFAULT_NODES)
+    if isinstance(raw_max_nodes, bool) or not isinstance(raw_max_nodes, int):
+        raise ToolError("INVALID_ARGUMENT", f"max_nodes must be an integer, got {describe(raw_max_nodes)}.")
     report = await snapshot(
         studio,
         path=arguments.get("path") or "game",
-        max_depth=arguments.get("max_depth", DEFAULT_DEPTH),
-        max_nodes=arguments.get("max_nodes", DEFAULT_NODES),
+        max_depth=raw_max_depth,
+        max_nodes=raw_max_nodes,
     )
     return {
         "content": [{"type": "text", "text": json.dumps(report, indent=2)}],
@@ -1324,6 +1330,8 @@ async def _call_playtest_report(
                 f"test_paths must be a list of non-empty strings, got {describe(test_paths)}.",
             )
     targets = arguments.get("targets")
+    if targets is not None and not isinstance(targets, str):
+        raise ToolError("INVALID_ARGUMENT", f"targets must be a string, got {describe(targets)}.")
     raw_attempts = arguments.get("attempts", 1)
     if isinstance(raw_attempts, bool) or not isinstance(raw_attempts, int):
         raise ToolError(
@@ -1418,13 +1426,12 @@ async def _call_breakpoints(
     # to raise a bare ValueError that classified as UNKNOWN, hiding the value
     # the caller actually sent.
     raw_line = arguments.get("line")
-    try:
-        line = 0 if raw_line is None else int(raw_line)
-    except (TypeError, ValueError):
+    if isinstance(raw_line, bool) or not isinstance(raw_line, int) or raw_line < 1:
         raise ToolError(
             "INVALID_ARGUMENT",
             f"line must be a 1-based positive integer, got {describe(raw_line)}.",
-        ) from None
+        )
+    line = raw_line
     studio = _RobloxStudio(client=client, studio_id=arguments.get("studio_id"))
 
     # No `action` argument: the registry tells us whether this location already
@@ -1443,9 +1450,15 @@ async def _call_breakpoints(
             "removed": {"script_path": script_path, "line": line},
         }
     else:
+        log_expression = arguments.get("log_expression")
+        if log_expression is not None and not isinstance(log_expression, str):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"log_expression must be a string, got {describe(log_expression)}.",
+            )
         result = await set_breakpoint(
             studio, script_path, line,
-            log_expression=arguments.get("log_expression"),
+            log_expression=log_expression,
         )
         result: Dict[str, Any] = {"added": result}
 
@@ -1573,7 +1586,32 @@ async def _call_manage_instance(
             "launches take place_id only.",
             tool="extended_manage_instance",
         )
+    if action != "launch" and "place_path" in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "place_path applies only to action='launch'; for action=%r it would be ignored." % action,
+            tool="extended_manage_instance",
+        )
+    if action not in {"launch", "launch_uri", "make_place"} and "place_id" in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "place_id applies only to action='launch' (headless), action='launch_uri', or action='make_place'; for action=%r it would be ignored." % action,
+            tool="extended_manage_instance",
+        )
+    if action != "launch_uri" and "universe_id" in arguments:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "universe_id applies only to action='launch_uri'; for action=%r it would be ignored." % action,
+            tool="extended_manage_instance",
+        )
+
     studio_id: Optional[str] = arguments.get("studio_id")
+    if studio_id is not None and (not isinstance(studio_id, str) or not studio_id.strip()):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "studio_id must be a non-empty string, got %s." % describe(studio_id),
+            tool="extended_manage_instance",
+        )
     # Needed by action=list, which reads the mesh so its rows carry the
     # studio_id that every other tool takes. Unpinned on purpose: this action is
     # a survey, not a targeted call, and pinning it would hide the other
@@ -1731,7 +1769,14 @@ async def _call_manage_instance(
         # path would rather print one line than guess a PID and kill it.
         # A dry run withdraws the grant: it is inspecting, and an inspection
         # that leaves a mark on the user's console is not an inspection.
-        dry_run = bool(arguments.get("dry_run"))
+        raw_dry_run = arguments.get("dry_run", False)
+        if not isinstance(raw_dry_run, bool):
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                "dry_run must be a boolean, got %s." % describe(raw_dry_run),
+                tool="extended_manage_instance",
+            )
+        dry_run = raw_dry_run
         found = await inst.resolve_pid_for_studio(
             studio, studio_id, allow_console_write=not dry_run
         )
@@ -1952,6 +1997,8 @@ async def _call_studio_identity(
     from .extended.registry import read_in_band_identity
 
     studio_id: Optional[str] = arguments.get("studio_id")
+    if studio_id is not None and (not isinstance(studio_id, str) or not studio_id.strip()):
+        raise ToolError("INVALID_ARGUMENT", f"studio_id must be a non-empty string, got {describe(studio_id)}.")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     if not studio_id:
         # Resolve once and pin it. `resolve_studio_id` never caches, so without
@@ -1997,8 +2044,13 @@ async def _call_list_studios(
 ) -> Dict[str, Any]:
     from .extended.registry import list_instances, resolve
 
-    refresh = bool(arguments.get("refresh", True))
+    raw_refresh = arguments.get("refresh", True)
+    if not isinstance(raw_refresh, bool):
+        raise ToolError("INVALID_ARGUMENT", f"refresh must be a boolean, got {describe(raw_refresh)}.")
+    refresh = raw_refresh
     selector = arguments.get("resolve")
+    if selector is not None and not isinstance(selector, dict):
+        raise ToolError("INVALID_ARGUMENT", f"resolve must be an object, got {describe(selector)}.")
     if isinstance(selector, dict):
         unknown = sorted(set(selector) - {"debug_id", "name", "place_id"})
         if unknown:
@@ -2046,14 +2098,30 @@ async def _call_script_grep(
 ) -> Dict[str, Any]:
     query = _require_str(arguments, "query")
     root_path = arguments.get("root_path")
-    # Passed through unconverted. `int("x")` used to raise a bare ValueError
-    # that classified as UNKNOWN, and `int("5")` quietly accepted a string the
-    # schema declares an integer. The raw value goes to the grep layer, which
-    # validates it once.
-    context_lines = arguments.get("context_lines", 3)
-    regex = bool(arguments.get("regex", False))
+    raw_context = arguments.get("context_lines", 3)
+    if isinstance(raw_context, bool) or not isinstance(raw_context, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"context_lines must be an integer between 0 and 10, got {describe(raw_context)}.",
+        )
+    context_lines = raw_context
+    raw_regex = arguments.get("regex", False)
+    if not isinstance(raw_regex, bool):
+        raise ToolError("INVALID_ARGUMENT", f"regex must be a boolean, got {describe(raw_regex)}.")
+    regex = raw_regex
     instance_type = arguments.get("instance_type")
-    max_results = arguments.get("max_results", 30)
+    if instance_type is not None and (not isinstance(instance_type, str) or not instance_type.strip()):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"instance_type must be a non-empty string, got {describe(instance_type)}.",
+        )
+    raw_max_results = arguments.get("max_results", 30)
+    if isinstance(raw_max_results, bool) or not isinstance(raw_max_results, int):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            f"max_results must be an integer between 1 and 50, got {describe(raw_max_results)}.",
+        )
+    max_results = raw_max_results
     studio_id: Optional[str] = arguments.get("studio_id")
     studio = _RobloxStudio(client=client, studio_id=studio_id)
     hits = await _grep(
