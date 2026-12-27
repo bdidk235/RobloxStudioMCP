@@ -186,13 +186,13 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
         params = message.get("params") or {}
         if not isinstance(params, dict):
             if has_id:
-                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+                await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
             return
         try:
             result = await client.request(method, params)
         except JSONRPCError as exc:
             if has_id:
-                _send(
+                await send_fn(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
@@ -202,7 +202,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
             return
         except Exception as exc:  # noqa: BLE001 - surface as a JSON-RPC error
             if has_id:
-                _send(
+                await send_fn(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
@@ -225,22 +225,22 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
         params = message.get("params") or {}
         if not isinstance(params, dict):
             if has_id:
-                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
+                await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: expected object"}})
             return
         name = params.get("name")
         if not isinstance(name, str):
             if has_id:
-                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: tool name must be a string"}})
+                await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: tool name must be a string"}})
             return
         arguments = params.get("arguments")
         if arguments is not None and not isinstance(arguments, dict):
             if has_id:
-                _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: arguments must be an object"}})
+                await send_fn({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "Invalid params: arguments must be an object"}})
             return
         disabled = getattr(client, "disabled_tools", set()) or set()
         if isinstance(disabled, (set, frozenset)) and name in disabled:
             if has_id:
-                _send(
+                await send_fn(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
@@ -252,7 +252,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
             result = await client.request(method, params)
         except JSONRPCError as exc:
             if has_id:
-                _send(
+                await send_fn(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
@@ -262,7 +262,7 @@ async def _handle_message(client: MCPClient, message: Dict[str, Any], *, send: A
             return
         except Exception as exc:  # noqa: BLE001 - surface as a JSON-RPC error
             if has_id:
-                _send(
+                await send_fn(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
