@@ -198,7 +198,11 @@ def live_locks(live_pids: Optional[Set[int]] = None) -> Dict[int, str]:
     found: Dict[int, str] = {}
     if not os.path.isdir(directory):
         return found
-    for name in sorted(os.listdir(directory)):
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return found
+    for name in sorted(names):
         if not name.endswith(".lock"):
             continue
         lock = read_lock(name)

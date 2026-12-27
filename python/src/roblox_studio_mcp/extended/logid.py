@@ -602,14 +602,21 @@ def place_session_path(text: str) -> Optional[str]:
     return None
 
 
+#: Ceiling for whole-log reads that are not on the identity hot path.
+#: These reads exist because the relevant line can appear deep in a log, but an
+#: unbounded read turns a hostile/corrupt/user-writable file into an OOM.
+MAX_LOG_READ_BYTES = 8 * 1024 * 1024
+
+
 def read_place_session_path(path: str) -> Optional[str]:
     """Read one log's place-session path, or ``None`` if unreadable or absent.
 
-    Whole-file read, deliberately. See :func:`place_session_path`.
+    Whole-file read in principle, but bounded defensively. See
+    :func:`place_session_path`.
     """
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            return place_session_path(handle.read())
+            return place_session_path(handle.read(MAX_LOG_READ_BYTES + 1)[:MAX_LOG_READ_BYTES])
     except OSError:
         return None
 
@@ -1052,16 +1059,16 @@ def open_outcome(text: str) -> Dict[str, Any]:
 def read_open_outcome(path: str) -> Optional[Dict[str, Any]]:
     """Read one log's place-open outcome, or ``None`` if unreadable.
 
-    This reads the **whole** file, unlike :func:`read_identity`. The identity
-    lines sit in the first 4 KB, but the outcome lines appear whenever the load
-    finished, which for a slow place is deep into the log. So the prefix that makes
-    the identity sweep cheap would silently report "no outcome" here, and the
-    outcome is the whole point of this function. Kept off the hot path for that
-    reason: only a failure diagnosis pays for it.
+    This reads the **whole** file in principle, unlike :func:`read_identity`.
+    The identity lines sit in the first 4 KB, but the outcome lines appear whenever
+    the load finished, which for a slow place is deep into the log. So the prefix
+    that makes the identity sweep cheap would silently report "no outcome" here,
+    and the outcome is the whole point of this function. Kept off the hot path for
+    that reason: only a failure diagnosis pays for it, and reads are bounded.
     """
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            text = handle.read()
+            text = handle.read(MAX_LOG_READ_BYTES + 1)[:MAX_LOG_READ_BYTES]
     except OSError:
         return None
     outcome = open_outcome(text)
@@ -1147,7 +1154,11 @@ def _list_logs(directory: str) -> List[tuple]:
     at creation, so the order is stable while the file grows.
     """
     entries: List[tuple] = []
-    for name in os.listdir(directory):
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return entries
+    for name in names:
         if not name.endswith(".log"):
             continue
         stamp = stamp_seconds(name)
