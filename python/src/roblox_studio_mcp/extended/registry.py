@@ -72,7 +72,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any, Dict, Iterator, List, Literal, Optional, Tuple, TypedDict, Union, overload
+from typing import Any, Dict, Generator, List, Literal, Optional, Tuple, TypedDict, Union, overload
 
 from ..roblox import RobloxStudio
 from ..types import CallToolResult
@@ -326,7 +326,7 @@ def _thread_lock_for(path: str) -> threading.Lock:
 
 
 @contextlib.contextmanager
-def _record_guard(path: str) -> Iterator[None]:
+def _record_guard(path: str) -> Generator[None, None, None]:
     """Serialize read-modify-write updates across threads and processes.
 
     The registry is shared by every Studio MCP process on the machine, so an
