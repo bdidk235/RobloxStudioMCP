@@ -64,12 +64,15 @@ place file, a published place, or a team create.
 
 from __future__ import annotations
 
+import contextlib
+import importlib
 import json
 import os
 import sys
 import tempfile
+import threading
 import time
-from typing import Any, Dict, List, Literal, Optional, Tuple, TypedDict, Union, overload
+from typing import Any, Dict, Iterator, List, Literal, Optional, Tuple, TypedDict, Union, overload
 
 from ..roblox import RobloxStudio
 from ..types import CallToolResult
@@ -308,8 +311,74 @@ def registry_path() -> str:
     return os.path.join(base, "roblox-studio-mcp", "studios.json")
 
 
-def _load(path: str) -> Dict[str, Any]:
-    """Read the registry file, or return an empty one.
+_RECORD_THREAD_LOCKS: Dict[str, threading.Lock] = {}
+_RECORD_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+def _thread_lock_for(path: str) -> threading.Lock:
+    key = os.path.abspath(path)
+    with _RECORD_THREAD_LOCKS_GUARD:
+        lock = _RECORD_THREAD_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _RECORD_THREAD_LOCKS[key] = lock
+        return lock
+
+
+@contextlib.contextmanager
+def _record_guard(path: str) -> Iterator[None]:
+    """Serialize read-modify-write updates across threads and processes.
+
+    The registry is shared by every Studio MCP process on the machine, so an
+    in-process lock alone would still let two connectors drop each other's
+    entries. The lock file is held only for the load/merge/store window; its
+    contents are irrelevant, and readers remain lock-free because writes are
+    atomic replace operations.
+    """
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    lock_path = path + ".lock"
+    with _thread_lock_for(path):
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        locked = False
+        try:
+            if os.name == "nt":
+                msvcrt = importlib.import_module("msvcrt")
+                if os.fstat(fd).st_size < 1:
+                    os.write(fd, b"\0")
+                deadline = time.monotonic() + 10.0
+                while True:
+                    try:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        locked = True
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.05)
+            else:
+                fcntl = importlib.import_module("fcntl")
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                locked = True
+            yield
+        finally:
+            if locked:
+                try:
+                    if os.name == "nt":
+                        msvcrt = importlib.import_module("msvcrt")
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl = importlib.import_module("fcntl")
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+            os.close(fd)
+
+
+def _load_with_status(path: str) -> Tuple[Dict[str, Any], bool]:
+    """Read the registry and say whether writing it back is safe.
 
     Stays ``Dict[str, Any]`` on purpose. This parses a file on disk that
     anything can have written — another tool version, a hand edit, a half-write
@@ -317,19 +386,30 @@ def _load(path: str) -> Dict[str, Any]:
     is a dict at the current version with a dict of instances. The *entries* are
     not validated here, so claiming :class:`RegistryEntry` would be a promise the
     function does not keep. ``record`` is where an entry's shape is established.
+
+    The boolean is false for a well-formed file owned by another registry
+    version. ``_load`` treats that as empty for read-only callers, but a write
+    must leave the foreign file untouched rather than replacing it.
     """
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
-        return {"version": REGISTRY_VERSION, "instances": {}}
-    if not isinstance(data, dict) or data.get("version") != REGISTRY_VERSION:
+        return {"version": REGISTRY_VERSION, "instances": {}}, True
+    if not isinstance(data, dict):
+        return {"version": REGISTRY_VERSION, "instances": {}}, True
+    if data.get("version") != REGISTRY_VERSION:
         # A file from a different version is left alone: another tool version
         # may own it, and deleting it would destroy their state.
-        return {"version": REGISTRY_VERSION, "instances": {}}
+        return {"version": REGISTRY_VERSION, "instances": {}}, False
     if not isinstance(data.get("instances"), dict):
-        return {"version": REGISTRY_VERSION, "instances": {}}
-    return data
+        return {"version": REGISTRY_VERSION, "instances": {}}, True
+    return data, True
+
+
+def _load(path: str) -> Dict[str, Any]:
+    """Read the registry file, or return an empty one."""
+    return _load_with_status(path)[0]
 
 
 def _store(path: str, data: Dict[str, Any]) -> None:
@@ -344,7 +424,16 @@ def _store(path: str, data: Dict[str, Any]) -> None:
             json.dump(data, handle, indent=2, sort_keys=True)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(handle.name, path)
+        # Windows can transiently refuse replacing a file while an indexer or
+        # another reader holds it open. Retry those brief collisions.
+        for attempt in range(5):
+            try:
+                os.replace(handle.name, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     except BaseException:
         try:
             os.unlink(handle.name)
@@ -434,61 +523,67 @@ def record(
 ) -> RegistryEntry:
     """Merge one observed instance into the registry and return the entry."""
     target = path or registry_path()
-    data = _load(target)
-    now = time.time()
+    with _record_guard(target):
+        data, writable = _load_with_status(target)
+        now = time.time()
 
-    key = (identity or {}).get("debug_id") or f"session:{studio_id}"
-    entry = data["instances"].get(key)
-    if not isinstance(entry, dict):
-        entry = {}
+        key = (identity or {}).get("debug_id") or f"session:{studio_id}"
+        entry = data["instances"].get(key)
+        if not isinstance(entry, dict):
+            entry = {}
 
-    # Keep the most recent proxy id per stable key, so a restart is visible as
-    # the id changing while the entry keeps its identity. Computed before the
-    # entry is built so the entry can be one complete literal: a TypedDict that
-    # is filled by three separate assignments is not much of a declaration, and
-    # this is the only place an entry's shape is established.
-    history = entry.get("studio_id_history")
-    if not isinstance(history, list):
-        history = []
-    if studio_id not in history:
-        history.append(studio_id)
-    history = history[-10:]
+        # Keep the most recent proxy id per stable key, so a restart is visible as
+        # the id changing while the entry keeps its identity. Computed before the
+        # entry is built so the entry can be one complete literal: a TypedDict that
+        # is filled by three separate assignments is not much of a declaration, and
+        # this is the only place an entry's shape is established.
+        history = entry.get("studio_id_history")
+        if not isinstance(history, list):
+            history = []
+        if studio_id not in history:
+            history.append(studio_id)
+        history = history[-10:]
 
-    # Built fresh rather than updated in place, so the returned value is this
-    # module's idea of an entry and not whatever the file happened to hold. The
-    # file is not validated on read (see _load), so an inherited key of unknown
-    # provenance would otherwise ride along in the return value.
-    merged: RegistryEntry = {
-        "debug_id": (identity or {}).get("debug_id"),
-        "name": (identity or {}).get("name"),
-        "place_id": (identity or {}).get("place_id"),
-        "game_id": (identity or {}).get("game_id"),
-        "last_studio_id": studio_id,
-        "last_seen": now,
-        "studio_id_history": history,
-        "id_changed": len(history) > 1,
-    }
+        # Built fresh rather than updated in place, so the returned value is this
+        # module's idea of an entry and not whatever the file happened to hold. The
+        # file is not validated on read (see _load), so an inherited key of unknown
+        # provenance would otherwise ride along in the return value.
+        merged: RegistryEntry = {
+            "debug_id": (identity or {}).get("debug_id"),
+            "name": (identity or {}).get("name"),
+            "place_id": (identity or {}).get("place_id"),
+            "game_id": (identity or {}).get("game_id"),
+            "last_studio_id": studio_id,
+            "last_seen": now,
+            "studio_id_history": history,
+            "id_changed": len(history) > 1,
+        }
 
-    data["instances"][key] = merged
-    for old_key, old_entry in list(data["instances"].items()):
-        if old_key == key:
-            continue
-        if not isinstance(old_entry, dict):
-            # Not an entry this module wrote (hand edit, foreign version).
-            # Drop it rather than crash on it: _load explicitly contemplates
-            # both, and record() runs on every refreshing list, so a raise
-            # here would break listing until hand-fixed. Mirrors Node, which
-            # reads last_seen as undefined on any non-object shape.
-            del data["instances"][old_key]
-            continue
-        try:
-            seen = float(old_entry.get("last_seen", 0))
-        except (TypeError, ValueError):
-            seen = 0
-        if now - seen > EXPIRE_AFTER_SECONDS:
-            del data["instances"][old_key]
-    _store(target, data)
-    return merged
+        if not writable:
+            # Another tool version owns this file; preserve it rather than
+            # replacing it with a fresh current-version registry.
+            return merged
+
+        data["instances"][key] = merged
+        for old_key, old_entry in list(data["instances"].items()):
+            if old_key == key:
+                continue
+            if not isinstance(old_entry, dict):
+                # Not an entry this module wrote (hand edit, foreign version).
+                # Drop it rather than crash on it: _load explicitly contemplates
+                # both, and record() runs on every refreshing list, so a raise
+                # here would break listing until hand-fixed. Mirrors Node, which
+                # reads last_seen as undefined on any non-object shape.
+                del data["instances"][old_key]
+                continue
+            try:
+                seen = float(old_entry.get("last_seen", 0))
+            except (TypeError, ValueError):
+                seen = 0
+            if now - seen > EXPIRE_AFTER_SECONDS:
+                del data["instances"][old_key]
+        _store(target, data)
+        return merged
 
 
 def load_all(path: Optional[str] = None) -> Dict[str, Any]:
@@ -513,6 +608,20 @@ def resolve(
     instances = data.get("instances", {})
     now = time.time()
 
+    def optional_int(value: Any) -> Optional[int]:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str):
+            text = value.strip()
+            if text.isascii() and text.lstrip("+-").isdigit():
+                return int(text)
+        return None
+
+    def optional_str(value: Any) -> Optional[str]:
+        return value if value is None or isinstance(value, str) else str(value)
+
     def decorate(entry: Dict[str, Any]) -> ResolvedEntry:
         # Reconstructed field by field rather than copied. This is a behaviour
         # change: keys the stored entry has that this module does not write are
@@ -521,34 +630,48 @@ def resolve(
         # so copying it would let a hand-edited or foreign-version key ride out
         # under a type that claims to be complete. Nothing this module writes is
         # affected; only unknown keys are.
-        last_seen = float(entry.get("last_seen", 0))
+        try:
+            last_seen = float(entry.get("last_seen", 0))
+        except (TypeError, ValueError):
+            last_seen = 0.0
+        history = entry.get("studio_id_history")
+        if not isinstance(history, list):
+            history = []
         return {
-            "debug_id": entry.get("debug_id"),
-            "name": entry.get("name"),
-            "place_id": entry.get("place_id"),
-            "game_id": entry.get("game_id"),
-            "last_studio_id": str(entry.get("last_studio_id", "")),
+            "debug_id": optional_str(entry.get("debug_id")),
+            "name": optional_str(entry.get("name")),
+            "place_id": optional_int(entry.get("place_id")),
+            "game_id": optional_int(entry.get("game_id")),
+            "last_studio_id": str(entry.get("last_studio_id", "") or ""),
             "last_seen": last_seen,
-            "studio_id_history": list(entry.get("studio_id_history") or []),
+            "studio_id_history": [str(item) for item in history],
             "id_changed": bool(entry.get("id_changed", False)),
             "stale": (now - last_seen) > STALE_AFTER_SECONDS,
             "age_seconds": round(now - last_seen, 3),
         }
 
+    def valid_entries() -> List[Dict[str, Any]]:
+        # _load deliberately does not validate entries (it reads whatever is on
+        # disk); resolve must not crash on a hand-edited non-object value.
+        return [entry for entry in instances.values() if isinstance(entry, dict)]
+
+    known = [decorate(entry) for entry in valid_entries()]
     if debug_id:
         hit = instances.get(debug_id)
         return {"status": "ok", "match": decorate(hit)} if isinstance(hit, dict) else {
             "status": "not_found",
             "reason": f"No registered instance with debug_id {debug_id!r}.",
-            "known": [decorate(e) for e in instances.values()],
+            "known": known,
         }
 
-    candidates = list(instances.values())
+    candidates = valid_entries()
     if name is not None:
         candidates = [e for e in candidates if e.get("name") == name]
     if place_id is not None:
+        wanted_place = int(place_id)
         candidates = [
-            e for e in candidates if int(e.get("place_id") or 0) == int(place_id)
+            e for e in candidates
+            if (optional_int(e.get("place_id")) or 0) == wanted_place
         ]
     matches = [decorate(e) for e in candidates]
     if len(matches) == 1:
@@ -557,7 +680,7 @@ def resolve(
         return {
             "status": "not_found",
             "reason": "No registered instance matches those selectors.",
-            "known": [decorate(e) for e in instances.values()],
+            "known": known,
         }
     return {
         "status": "ambiguous",

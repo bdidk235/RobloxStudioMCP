@@ -787,7 +787,9 @@ async def launch_instance(
                 # returned the pre-existing instance's id, because a freshly
                 # launched Studio reports the previous place name until it
                 # finishes opening the file.
-                target_pid = sorted(new_pids)[0]
+                target_pid = (
+                    proc.pid if proc.pid in new_pids else sorted(new_pids)[0]
+                )
                 # Named `identified`, NOT `resolved`. `resolved` already holds the
                 # absolute place path, and overwriting it with the result dict made
                 # every launch report
@@ -1615,6 +1617,17 @@ async def _resolve_by_console_token(
         except OSError:
             raw_entries = []
         entries = [os.fsdecode(entry) for entry in raw_entries]
+        log_entries = [
+            entry for entry in entries
+            if logid.LOG_STAMP_RE.search(entry) and entry.endswith(".log")
+        ]
+        # Newest by parsed stamp first: version prefixes are not chronologically
+        # ordered, so lexicographic sorting can inspect an old log before the one
+        # this token was just written to.
+        def _newest_first(entry: str) -> tuple:
+            stamp = logid.stamp_seconds(entry)
+            return (stamp is not None, stamp or 0.0, entry)
+
         def _contains(log_path: str, needle: str) -> bool:
             # Read in worker thread (not event loop). Stream chunks to avoid
             # loading an entire log into memory at once.
@@ -1631,16 +1644,15 @@ async def _resolve_by_console_token(
                         tail = hay[-(len(needle) - 1):] if len(needle) > 1 else ""
             except OSError:
                 return False
-        for entry in sorted(entries, reverse=True):
-            if logid.LOG_STAMP_RE.search(entry) and entry.endswith(".log"):
-                log_path = os.path.join(directory, entry)
-                try:
-                    found = await asyncio.to_thread(_contains, log_path, token)
-                except Exception:
-                    found = False
-                if found:
-                    owner_log = entry
-                    break
+        for entry in sorted(log_entries, key=_newest_first, reverse=True):
+            log_path = os.path.join(directory, entry)
+            try:
+                found = await asyncio.to_thread(_contains, log_path, token)
+            except Exception:
+                found = False
+            if found:
+                owner_log = entry
+                break
     if owner_log is None:
         return {"resolved": False, "error": "join token did not appear in any Studio log"}
 

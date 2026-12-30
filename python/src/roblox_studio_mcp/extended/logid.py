@@ -484,10 +484,10 @@ def _path_after(args: str, flag: str) -> Optional[str]:
        path is last on the line and contains a space, so rule 1 does not apply and
        rule 2 must not fire on a space that is *inside* the value.
     """
-    index = args.find(flag)
-    if index < 0:
+    match = re.search(r"(?:^|\s)" + re.escape(flag) + r"(?=\s|$)", args)
+    if match is None:
         return None
-    rest = args[index + len(flag):].lstrip()
+    rest = args[match.end():].lstrip()
     if not rest:
         return None
     if rest.startswith('"'):

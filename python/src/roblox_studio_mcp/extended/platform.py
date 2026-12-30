@@ -314,7 +314,11 @@ def describe_installs() -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if not os.path.isdir(root):
         return out
-    for name in sorted(os.listdir(root)):
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for name in sorted(names):
         entry: Dict[str, Any] = {"dir": name, "studio_bytes": None, "other_exes": []}
         studio = os.path.join(root, name, STUDIO_BINARY_WINDOWS)
         try:
@@ -423,7 +427,10 @@ def _command_exe(command: str) -> Optional[str]:
     if text.startswith('"'):
         end = text.find('"', 1)
         return text[1:end] if end != -1 else None
-    head = text.split("%", 1)[0].strip()
+    # Cut at the placeholder token, not at an arbitrary percent sign that may be
+    # part of the executable path.
+    placeholder = re.search(r"\s+\"?%[0-9*]+\"?(?:\s|$)", text)
+    head = text[:placeholder.start()].strip() if placeholder else text.strip()
     return head or None
 
 
@@ -513,7 +520,7 @@ def open_uri(uri: str) -> None:
             "the roblox-studio: URI scheme is not evidenced on macOS, so this "
             "route is refused rather than silently doing nothing. Launch the "
             "place by file instead: %s --task EditFile --localPlaceFile <path>"
-            % studio_exe(),
+            % (studio_exe() or "RobloxStudioBeta.exe"),
         )
     scheme = uri.split(":", 1)[0]
     try:
@@ -602,14 +609,19 @@ def terminate(pid: int) -> None:
     POSIX: ``kill -9``.
     """
     target = int(pid)
-    if is_windows() or is_wsl():
-        subprocess.run(
-            [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command",
-             f"Stop-Process -Id {target} -Force -ErrorAction SilentlyContinue"],
-            capture_output=True, text=True, timeout=30,
-        )
-    else:
-        subprocess.run(["kill", "-9", str(target)], capture_output=True, timeout=30)
+    try:
+        if is_windows() or is_wsl():
+            subprocess.run(
+                [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command",
+                 f"Stop-Process -Id {target} -Force -ErrorAction SilentlyContinue"],
+                capture_output=True, text=True, timeout=30,
+            )
+        else:
+            subprocess.run(["kill", "-9", str(target)], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        # The caller confirms liveness after this returns and reports a failed
+        # stop; a spawn failure here is not a second exception for it to handle.
+        pass
 
 
 #: How long a graceful stop request is given before the forced kill follows.
@@ -651,6 +663,8 @@ def request_exit(pid: int) -> str:
             # spawn failure rather than a missing tool. Falling through to the
             # forced kill is the caller's job, not this function's.
             return "taskkill (could not be started)"
+        except subprocess.TimeoutExpired:
+            return "taskkill /PID (timed out)"
         return "taskkill /PID (WM_CLOSE)"
     try:
         os.kill(target, signal.SIGTERM)
@@ -672,10 +686,13 @@ def request_exit(pid: int) -> str:
 # parser is the one place that has to know which format it is looking at.
 
 def _powershell(script: str, timeout: float = 30.0) -> str:
-    proc = subprocess.run(
-        [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True, text=True, timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
     return proc.stdout or ""
 
 
@@ -735,7 +752,7 @@ def parse_ps_row(line: str) -> Optional[Dict[str, Any]]:
     if not line:
         return None
     parts = line.split(None, 6)
-    if len(parts) < 7 or not parts[0].isdigit():
+    if len(parts) < 7 or not parts[0].isascii() or not parts[0].isdigit():
         return None
     pid = parts[0]
     created = " ".join(parts[1:6])
@@ -959,15 +976,23 @@ def _cim_process_rows(data: Any) -> List[Dict[str, Any]]:
     if data is None:
         return []
     rows = data if isinstance(data, list) else [data]
-    return [
-        {
-            "pid": int(row.get("ProcessId", 0) or 0),
-            # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
-            "created": str(row.get("CreationDate") or ""),
-            "command_line": row.get("CommandLine") or "",
-        }
-        for row in rows
-    ]
+    out: List[Dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            pid = int(row.get("ProcessId", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        out.append(
+            {
+                "pid": pid,
+                # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
+                "created": str(row.get("CreationDate") or ""),
+                "command_line": str(row.get("CommandLine") or ""),
+            }
+        )
+    return out
 
 
 def process_rows() -> List[Dict[str, Any]]:
@@ -1004,10 +1029,13 @@ def process_rows() -> List[Dict[str, Any]]:
             )
         )
 
-    proc = subprocess.run(
-        ["ps", "-axo", "pid=,lstart=,command="],
-        capture_output=True, text=True, timeout=30,
-    )
+    try:
+        proc = subprocess.run(
+            ["ps", "-axo", "pid=,lstart=,command="],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
     # Exit code is deliberately ignored, and that is the correct choice here.
     # `ps` exits non-zero under conditions that are not failures - and the
     # research recorded a sharper one: the obvious macOS alternative, `pgrep -fl`,
@@ -1254,10 +1282,13 @@ def _mesh_holders_shell(port: int) -> Set[int]:
         holders = {int(p) for p in (data if isinstance(data, list) else [data] or [])
                    if p is not None}
     else:
-        proc = subprocess.run(
-            ["lsof", "-nP", "-iTCP:%d" % port, "-sTCP:ESTABLISHED", "-t"],
-            capture_output=True, text=True, timeout=30,
-        )
+        try:
+            proc = subprocess.run(
+                ["lsof", "-nP", "-iTCP:%d" % port, "-sTCP:ESTABLISHED", "-t"],
+                capture_output=True, text=True, timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return holders
         # Return code ignored for the same reason as `ps` above: "nothing is
         # holding the port" is the normal state of a machine with no Studio
         # running, and an empty answer is not a failure.
@@ -1267,7 +1298,7 @@ def _mesh_holders_shell(port: int) -> Set[int]:
         # 13469 comes back as a service name rather than a number.
         for line in (proc.stdout or "").splitlines():
             line = line.strip()
-            if line.isdigit():
+            if line.isascii() and line.isdigit():
                 holders.add(int(line))
     return holders
 
