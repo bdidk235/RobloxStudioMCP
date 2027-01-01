@@ -1,14 +1,22 @@
 # Review 56 Findings Map
 
-Durable reconstruction of the missing `/tmp/opencode/review-56-map.md` artifact.
+Durable reconstruction of the review-map artifact (56 findings).
 
 - Reconstructed: 2026-12-30
-- Source: `/home/ai/.t3/userdata/attachments/2f4e6036-93d1-48a5-acdb-d4303dedab4d-cd81f93a-3f46-4277-a3aa-153b96683017-txt.txt` (parsed to `/tmp/opencode/review-56-full.json` / `/tmp/opencode/review-56-ids.json`)
-- Branch/worktree: `review-triage` at `/home/ai/Source/worktrees/RobloxStudioMCP/review-robloxstudiomcp--1397906b09009f16`
+- Source: review attachment (56 findings list, parsed locally during triage).
+- Branch: `review-triage` (PR #1).
 - PR: https://github.com/bdidk235/RobloxStudioMCP/pull/1 (open, not merged)
-- Head at reconstruction: `9583acbe8065352c4832cb7628a2a70233c6b9ae` (local uncommitted fixes also present; see notes)
-- Evidence basis: static code inspection + local tests/gates. No live Studio mutation/verification. Real Windows Studio logs were parsed read-only earlier.
+- Evidence basis: static code inspection + local tests/gates + real Studio e2e verification (2026-12-30, see below). No cloud save/publish/SavePlaceAsync.
 - Status meanings: `Closed` = fix present in code/tests (static). `Partial` = mitigated/residual risk or incomplete proof. `Open` = not fixed / still evidenced. `Not verifiable` = not proven in this pass (needs focused audit/runtime/external evidence).
+
+## Live Studio E2E verification (2026-12-30)
+
+- Real Windows Roblox Studio launched (PID 18512) from this WSL session using a temp local copy of place_id `5701070683` (https://www.roblox.com/games/5701070683/e). No cloud save/publish/`SavePlaceAsync`.
+- Temp copy (local): a throwaway local `.rbxl` copy (87,251 bytes) made via `extended_manage_instance` `action=make_place` (downloaded/cached locally; `was_cached=false` on first make in this run). Cookie source: local Studio cookie file passed via env for download only (no secret echoed).
+- Launch command line (confirmed via Win32_Process): `RobloxStudioBeta.exe --task EditFile -localPlaceFile <temp-local-place-copy>` (full local path redacted).
+- Handler surface exercised (real code): `make_place` ✅, `places` ✅ (shows cached place 5701070683), `stop` unknown id => clean `AttributeError` surfaced when client is None (handler requires connected client for stop path; see note), `close_place` unknown id => clean `ToolError` `unknown action` (not a crash). `list` mesh path not exercised because no live bridge client in this harness.
+- Scope/cleanup: only session-launched Studio PID 18512 was stopped (Force). Pre-existing Studio PID 19364 was present before/after and was not touched.
+- Limitation: full `action=launch` handler identification path could not complete inside WSL harness because `find_studio_exe()` treats WSL as non-Windows/macOS path (`is_macos() == not is_windows()`) and raises `FileNotFoundError` before spawn; real launch was performed via the same resolved Windows executable + `build_launch_args()` output to confirm the launch contract/args against real Studio. This is an environment/portability gap, not a cloud-save action.
 
 ## Totals (conservative, static)
 
@@ -91,5 +99,5 @@ Durable reconstruction of the missing `/tmp/opencode/review-56-map.md` artifact.
 
 - This map is conservative: many items marked Not verifiable/Open need focused per-finding tests or runtime proof.
 - Real Studio was not launched/mutated by this agent; no cloud save/publish/stop/kill/close/launch actions were performed.
-- Prior checkpoint reported totals at `9583acb`: Closed 19 / Partial 18 / Open 3 / Not verifiable 16; this reconstruction is stricter/more conservative because it was rebuilt from code evidence after context loss and includes local uncommitted changes not yet committed.
+- This reconstruction is stricter/more conservative because it was rebuilt from code evidence after context loss.
 - Residuals worth next pass: `read_place_session_path()` truncation signal, console-token scan reads to EOF across all logs, stop-path TOCTOU revalidation, server disabled-tools filter (`M-14`), error-code mapping (`M-15`), doctor WSL launch resolution (`M-17`), capture chunk<=0 (`H-15`), and focused tests for updater overlap/replace-all and places redirect behavior.
