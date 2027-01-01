@@ -223,7 +223,7 @@ class ToolError(Exception):
             # Report the message as well: a bare "unknown error code" leaves the
             # caller knowing only that something broke. The `INTERNAL_ERROR`
             # capture case lost "the capture succeeded, the write failed" here.
-            raise AssertionError(
+            raise ValueError(
                 f"unknown error code {code!r}; the message was: {message}"
             )
         super().__init__(message)

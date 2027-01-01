@@ -314,7 +314,11 @@ def describe_installs() -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if not os.path.isdir(root):
         return out
-    for name in sorted(os.listdir(root)):
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for name in sorted(names):
         entry: Dict[str, Any] = {"dir": name, "studio_bytes": None, "other_exes": []}
         studio = os.path.join(root, name, STUDIO_BINARY_WINDOWS)
         try:
@@ -423,7 +427,10 @@ def _command_exe(command: str) -> Optional[str]:
     if text.startswith('"'):
         end = text.find('"', 1)
         return text[1:end] if end != -1 else None
-    head = text.split("%", 1)[0].strip()
+    # Cut at the placeholder token, not at an arbitrary percent sign that may be
+    # part of the executable path.
+    placeholder = re.search(r"\s+\"?%[0-9*]+\"?(?:\s|$)", text)
+    head = text[:placeholder.start()].strip() if placeholder else text.strip()
     return head or None
 
 
@@ -513,7 +520,7 @@ def open_uri(uri: str) -> None:
             "the roblox-studio: URI scheme is not evidenced on macOS, so this "
             "route is refused rather than silently doing nothing. Launch the "
             "place by file instead: %s --task EditFile --localPlaceFile <path>"
-            % studio_exe(),
+            % (studio_exe() or "RobloxStudioBeta.exe"),
         )
     scheme = uri.split(":", 1)[0]
     try:
@@ -589,7 +596,9 @@ def terminate(pid: int) -> None:
     :func:`request_exit` first and only then this, so both platforms are handled
     here.
 
-    Windows: ``Stop-Process -Force``. Note what ``-Force`` actually controls -
+    Windows / WSL: ``Stop-Process -Force`` via Windows PowerShell. WSL is
+    included because Studio is a Windows process discovered by Windows PID, not
+    by the Linux PID namespace. Note what ``-Force`` actually controls -
     Microsoft's own documentation says it "stops the specified processes without
     prompting for confirmation", and that without it the cmdlet prompts for a
     process the current user does not own. It is **not** a force flag over a
@@ -599,14 +608,20 @@ def terminate(pid: int) -> None:
 
     POSIX: ``kill -9``.
     """
-    if is_windows():
-        subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             f"Stop-Process -Id {int(pid)} -Force -ErrorAction SilentlyContinue"],
-            capture_output=True, text=True, timeout=30,
-        )
-    else:
-        subprocess.run(["kill", "-9", str(int(pid))], capture_output=True, timeout=30)
+    target = int(pid)
+    try:
+        if is_windows() or is_wsl():
+            subprocess.run(
+                [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command",
+                 f"Stop-Process -Id {target} -Force -ErrorAction SilentlyContinue"],
+                capture_output=True, text=True, timeout=30,
+            )
+        else:
+            subprocess.run(["kill", "-9", str(target)], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        # The caller confirms liveness after this returns and reports a failed
+        # stop; a spawn failure here is not a second exception for it to handle.
+        pass
 
 
 #: How long a graceful stop request is given before the forced kill follows.
@@ -620,14 +635,11 @@ GRACE_SECONDS = 8.0
 def request_exit(pid: int) -> str:
     """Ask a process to exit on its own terms. Blocking. Returns the mechanism.
 
-    Windows: ``taskkill /PID N`` **without** ``/F``. That posts ``WM_CLOSE`` to
-    the process's main window, which is the request a user makes by clicking the
-    X, and it is the only documented graceful route here. ``Stop-Process``
-    without ``-Force`` is deliberately *not* used as the gentle first attempt:
-    per Microsoft's own reference it terminates the process either way, and
-    ``-Force`` only suppresses the confirmation prompt - so using it would have
-    produced a docstring claiming a graceful escalation while the behaviour
-    stayed a hard kill. ``taskkill`` without ``/F`` is what actually asks.
+    Windows / WSL: ``taskkill /PID N`` **without** ``/F``. That posts
+    ``WM_CLOSE`` to the process's main window, which is the request a user
+    makes by clicking the X, and it is the only documented graceful route here.
+    WSL is included because Studio is a Windows process discovered by Windows
+    PID, not by the Linux PID namespace.
 
     POSIX: ``SIGTERM``, whose default disposition terminates but which Studio
     may catch and handle - the same courtesy, and the same fallback.
@@ -639,10 +651,11 @@ def request_exit(pid: int) -> str:
     the string it gets back is for reporting rather than for branching.
     """
     target = int(pid)
-    if is_windows():
+    if is_windows() or is_wsl():
+        cmd = ["taskkill.exe" if is_wsl() else "taskkill", "/PID", str(target)]
         try:
             subprocess.run(
-                ["taskkill", "/PID", str(target)],
+                cmd,
                 capture_output=True, text=True, timeout=30,
             )
         except OSError:
@@ -650,6 +663,8 @@ def request_exit(pid: int) -> str:
             # spawn failure rather than a missing tool. Falling through to the
             # forced kill is the caller's job, not this function's.
             return "taskkill (could not be started)"
+        except subprocess.TimeoutExpired:
+            return "taskkill /PID (timed out)"
         return "taskkill /PID (WM_CLOSE)"
     try:
         os.kill(target, signal.SIGTERM)
@@ -671,24 +686,46 @@ def request_exit(pid: int) -> str:
 # parser is the one place that has to know which format it is looking at.
 
 def _powershell(script: str, timeout: float = 30.0) -> str:
-    proc = subprocess.run(
-        [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True, text=True, timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
     return proc.stdout or ""
 
 
 def _powershell_json(script: str, timeout: float = 30.0) -> Any:
     raw = _powershell(f"$ProgressPreference='SilentlyContinue'; {script}", timeout)
-    start = raw.find("[")
-    if start < 0:
-        start = raw.find("{")
-    if start < 0:
+    text = raw.strip()
+    if not text:
         return None
+    # Prefer whole-output JSON first (scalar/object/array). This avoids slicing a
+    # JSON object at a '[' inside a string value when extra text is absent.
     try:
-        return json.loads(raw[start:])
+        return json.loads(text)
     except json.JSONDecodeError:
-        return None
+        pass
+    decoder = json.JSONDecoder()
+    # Fallback: scan for the first complete JSON value (some hosts emit banners).
+    # Try object/array first, then scalars.
+    candidates: list[tuple[int, Any]] = []
+    for i, ch in enumerate(raw):
+        if ch not in '[{"-0123456789tfn':
+            continue
+        try:
+            value, end = decoder.raw_decode(raw[i:])
+            candidates.append((i, value))
+        except json.JSONDecodeError:
+            continue
+    # Prefer dict/list values over scalar noise when mixed output exists.
+    for _i, value in candidates:
+        if isinstance(value, (dict, list)):
+            return value
+    if candidates:
+        return candidates[0][1]
+    return None
 
 
 #: ``ps -axo pid=,lstart=,command=`` gives a fixed-width start time, so the pid and
@@ -715,14 +752,20 @@ def parse_ps_row(line: str) -> Optional[Dict[str, Any]]:
     if not line:
         return None
     parts = line.split(None, 6)
-    if len(parts) < 7 or not parts[0].isdigit():
+    if len(parts) < 7 or not parts[0].isascii() or not parts[0].isdigit():
         return None
     pid = parts[0]
     created = " ".join(parts[1:6])
     command = parts[6]
     if STUDIO_BINARY_MACOS not in command and STUDIO_BINARY_WINDOWS not in command:
         return None
-    if "-task" not in command and "roblox-studio:" not in command:
+    if (
+        "-task" not in command
+        and "roblox-studio:" not in command
+        and "--headless" not in command
+        and "-localPlaceFile" not in command
+        and "-placeId" not in command
+    ):
         return None  # a Studio that is not an instance (the installer, a helper)
     return {"pid": int(pid), "created": created, "command_line": command}
 
@@ -933,15 +976,23 @@ def _cim_process_rows(data: Any) -> List[Dict[str, Any]]:
     if data is None:
         return []
     rows = data if isinstance(data, list) else [data]
-    return [
-        {
-            "pid": int(row.get("ProcessId", 0) or 0),
-            # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
-            "created": str(row.get("CreationDate") or ""),
-            "command_line": row.get("CommandLine") or "",
-        }
-        for row in rows
-    ]
+    out: List[Dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            pid = int(row.get("ProcessId", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        out.append(
+            {
+                "pid": pid,
+                # CIM datetimes serialise as /Date(ms)/, a millisecond epoch.
+                "created": str(row.get("CreationDate") or ""),
+                "command_line": str(row.get("CommandLine") or ""),
+            }
+        )
+    return out
 
 
 def process_rows() -> List[Dict[str, Any]]:
@@ -978,10 +1029,13 @@ def process_rows() -> List[Dict[str, Any]]:
             )
         )
 
-    proc = subprocess.run(
-        ["ps", "-axo", "pid=,lstart=,command="],
-        capture_output=True, text=True, timeout=30,
-    )
+    try:
+        proc = subprocess.run(
+            ["ps", "-axo", "pid=,lstart=,command="],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
     # Exit code is deliberately ignored, and that is the correct choice here.
     # `ps` exits non-zero under conditions that are not failures - and the
     # research recorded a sharper one: the obvious macOS alternative, `pgrep -fl`,
@@ -1127,20 +1181,34 @@ def _mesh_holders_native(port: int) -> Optional[Set[int]]:
         found: Set[int] = set()
 
         for af in (2, 23):
-            # One sizing call, then one real call. The buffer is sized by the
-            # kernel, so there is no retry loop to get wrong.
-            size = ctypes.c_ulong(0)
-            iphlpapi.GetExtendedTcpTable(
-                None, ctypes.byref(size), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if not size.value:
-                continue
-            buf = ctypes.create_string_buffer(size.value)
-            used = ctypes.c_ulong(size.value)
-            rc = iphlpapi.GetExtendedTcpTable(
-                buf, ctypes.byref(used), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
-            )
-            if rc != 0:
+            # One sizing call, then one real call. Retry once on
+            # ERROR_INSUFFICIENT_BUFFER (122): the table can grow between calls.
+            buf = None
+            for _attempt in range(2):
+                size = ctypes.c_ulong(0)
+                iphlpapi.GetExtendedTcpTable(
+                    None, ctypes.byref(size), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
+                )
+                if not size.value:
+                    buf = None
+                    break
+                if size.value < 4:
+                    buf = None
+                    break
+                buf = ctypes.create_string_buffer(size.value)
+                used = ctypes.c_ulong(size.value)
+                rc = iphlpapi.GetExtendedTcpTable(
+                    buf, ctypes.byref(used), 0, af, TCP_TABLE_OWNER_PID_ALL, 0
+                )
+                if rc == 0:
+                    break
+                # ERROR_INSUFFICIENT_BUFFER: retry with larger size.
+                if rc == 122:
+                    buf = None
+                    continue
+                buf = None
+                break
+            if buf is None:
                 continue
             # `dwNumEntries` is a bare DWORD ahead of the rows, and the struct's
             # array is declared size 1 only so the type exists. Rows are read by
@@ -1214,10 +1282,13 @@ def _mesh_holders_shell(port: int) -> Set[int]:
         holders = {int(p) for p in (data if isinstance(data, list) else [data] or [])
                    if p is not None}
     else:
-        proc = subprocess.run(
-            ["lsof", "-nP", "-iTCP:%d" % port, "-sTCP:ESTABLISHED", "-t"],
-            capture_output=True, text=True, timeout=30,
-        )
+        try:
+            proc = subprocess.run(
+                ["lsof", "-nP", "-iTCP:%d" % port, "-sTCP:ESTABLISHED", "-t"],
+                capture_output=True, text=True, timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return holders
         # Return code ignored for the same reason as `ps` above: "nothing is
         # holding the port" is the normal state of a machine with no Studio
         # running, and an empty answer is not a failure.
@@ -1227,7 +1298,7 @@ def _mesh_holders_shell(port: int) -> Set[int]:
         # 13469 comes back as a service name rather than a number.
         for line in (proc.stdout or "").splitlines():
             line = line.strip()
-            if line.isdigit():
+            if line.isascii() and line.isdigit():
                 holders.add(int(line))
     return holders
 

@@ -220,6 +220,13 @@ class ChannelOrder(RegistryTestCase):
     async def test_a_truncated_line_is_not_an_identity(self):
         self.assertIsNone(registry._parse_identity("MCPID\t0_1\tOnlyTwo"))
 
+    async def test_prefers_last_mcpid_line_when_console_contains_stale_output(self):
+        text = "MCPID\t0_old\tOldPlace\t1\t2\nnoise\nMCPID\t0_new\tNewPlace\t3\t4\n"
+        self.assertEqual(
+            registry._parse_identity(text),
+            {"debug_id": "0_new", "name": "NewPlace", "place_id": 3, "game_id": 4},
+        )
+
 
 class TestRecord(RegistryTestCase):
     def test_keys_by_debug_id(self):
@@ -311,14 +318,38 @@ class TestRecord(RegistryTestCase):
     def test_preserves_an_unrelated_version(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "w", encoding="utf-8") as handle:
-            json.dump({"version": 999, "instances": {"x": {}}}, handle)
-        registry.record(
+            json.dump({"version": 999, "instances": {"x": {"name": "foreign"}}}, handle)
+        entry = registry.record(
             studio_id="sid-1",
             identity={"debug_id": "0_1", "name": "A", "place_id": 0, "game_id": 0},
             path=self.path,
         )
-        # our write replaced it, but we must never have *deleted* a foreign file
-        self.assertEqual(self.read()["version"], registry.REGISTRY_VERSION)
+        # Another tool version owns the file: report the observed entry without
+        # replacing the foreign registry on disk.
+        self.assertEqual(entry["debug_id"], "0_1")
+        stored = self.read()
+        self.assertEqual(stored["version"], 999)
+        self.assertEqual(stored["instances"], {"x": {"name": "foreign"}})
+
+    def test_concurrent_records_preserve_every_entry(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def write(index: int) -> None:
+            registry.record(
+                studio_id=f"sid-{index}",
+                identity={
+                    "debug_id": f"0_{index}",
+                    "name": f"Place{index}",
+                    "place_id": index,
+                    "game_id": 0,
+                },
+                path=self.path,
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(write, range(24)))
+        instances = self.read()["instances"]
+        self.assertEqual(set(instances), {f"0_{index}" for index in range(24)})
 
     def test_a_corrupt_file_does_not_crash(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
@@ -383,6 +414,42 @@ class TestResolve(RegistryTestCase):
         hit = registry.resolve(debug_id="0_1", path=self.path)
         self.assertIn("stale", hit["match"])
         self.assertEqual(hit["status"], "ok")
+
+    def test_malformed_stored_entries_do_not_crash_resolve(self):
+        with open(self.path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "version": registry.REGISTRY_VERSION,
+                    "instances": {
+                        "broken": [1, 2],
+                        "bad": {
+                            "debug_id": "0_bad",
+                            "name": "Bad",
+                            "place_id": "not-a-number",
+                            "last_seen": "not-a-time",
+                            "studio_id_history": "not-a-list",
+                        },
+                        "good": {
+                            "debug_id": "0_good",
+                            "name": "Good",
+                            "place_id": 7,
+                            "game_id": 8,
+                            "last_studio_id": "sid-good",
+                            "last_seen": time.time(),
+                            "studio_id_history": ["sid-good"],
+                            "id_changed": False,
+                        },
+                    },
+                },
+                handle,
+            )
+        hit = registry.resolve(place_id=7, path=self.path)
+        self.assertEqual(hit["status"], "ok")
+        self.assertEqual(hit["match"]["debug_id"], "0_good")
+        bad = registry.resolve(name="Bad", path=self.path)
+        self.assertEqual(bad["status"], "ok")
+        self.assertIsNone(bad["match"]["place_id"])
+        self.assertEqual(bad["match"]["studio_id_history"], [])
 
 
 class TestListInstances(RegistryTestCase):

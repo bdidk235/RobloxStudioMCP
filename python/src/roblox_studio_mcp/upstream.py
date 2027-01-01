@@ -75,9 +75,16 @@ def normalise_tool(tool: Mapping[str, Any]) -> Dict[str, Any]:
     which is the same shape with ``annotations`` present only when the tool is
     marked read-only - so "absent" and "false" normalise identically.
     """
+    if not isinstance(tool, Mapping):
+        tool = {"name": str(tool)}
     schema = tool.get("inputSchema") or tool.get("input_schema") or {}
+    if not isinstance(schema, Mapping):
+        schema = {}
     properties: Dict[str, Any] = {}
-    for name, spec in (schema.get("properties") or {}).items():
+    raw_props = schema.get("properties") or {}
+    if not isinstance(raw_props, Mapping):
+        raw_props = {}
+    for name, spec in raw_props.items():
         if not isinstance(spec, Mapping):
             # A malformed entry is kept as a type-only entry rather than
             # dropped: a property whose shape cannot be read is itself drift,
@@ -292,7 +299,10 @@ def compare_snapshot(
     is a stable caller-visible surface, not matching Studio's internals.
     """
     pinned = {str(t["name"]): t for t in (snapshot.get("tools") or [])}
-    live = {str(normalise_tool(t)["name"]): normalise_tool(t) for t in live_tools}
+    live = {}
+    for t in live_tools:
+        norm = normalise_tool(t)
+        live[str(norm["name"])] = norm
     report = UpstreamReport(
         checked=len(pinned),
         live_count=len(live),

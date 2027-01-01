@@ -117,18 +117,34 @@ def parse_lock(text: str) -> Optional[Dict[str, Any]]:
     else:
         fields = lines[:4]
     pid: Optional[int] = None
+    pid_index: Optional[int] = None
     for index, field in enumerate(fields):
-        if field.isdigit() and pid is None:
+        # ASCII digits only; Python's str.isdigit() accepts Unicode digits like "²".
+        if field and field.isascii() and field.isdigit():
             pid = int(field)
-            if index == 0:
-                break  # the common shape; stop before considering later fields
+            pid_index = index
+            break
     if pid is None:
         return None
+    # If PID is not first, keep positional metadata relative to the fields after it
+    # when available; otherwise preserve legacy positions.
+    if pid_index is not None and pid_index > 0:
+        after = fields[pid_index + 1 :]
+        if after:
+            # Metadata follows the PID (e.g. garbage|pid|process|machine|session).
+            return {
+                "pid": pid,
+                "process": after[0] if len(after) > 0 else None,
+                "machine": after[1] if len(after) > 1 else None,
+                "session": after[2] if len(after) > 2 else None,
+            }
+        # PID was appended after metadata (legacy odd shape) - keep legacy positions.
+    meta = fields
     return {
         "pid": pid,
-        "process": fields[1] if len(fields) > 1 else None,
-        "machine": fields[2] if len(fields) > 2 else None,
-        "session": fields[3] if len(fields) > 3 else None,
+        "process": meta[1] if len(meta) > 1 else None,
+        "machine": meta[2] if len(meta) > 2 else None,
+        "session": meta[3] if len(meta) > 3 else None,
     }
 
 
@@ -138,13 +154,17 @@ def read_lock(name: str) -> Optional[Dict[str, Any]]:
     ``None`` on failure is deliberate: a lock being written or removed is normal,
     and raising would fail a join over a transient condition.
     """
-    if not name:
+    if not name or not isinstance(name, str):
         return None
+    # Never follow caller-controlled path fragments outside the autosaves dir.
+    if os.path.basename(name) != name or "\x00" in name:
+        return None
+    lock_path = os.path.join(autosaves_dir(), name)
     try:
-        with open(os.path.join(autosaves_dir(), name), "r", encoding="utf-8",
-                  errors="ignore") as handle:
-            return parse_lock(handle.read())
-    except OSError:
+        with open(lock_path, "r", encoding="utf-8", errors="ignore") as handle:
+            # Lock files are tiny; bound reads defensively.
+            return parse_lock(handle.read(64 * 1024))
+    except (OSError, ValueError):
         return None
 
 
@@ -189,7 +209,11 @@ def live_locks(live_pids: Optional[Set[int]] = None) -> Dict[int, str]:
     found: Dict[int, str] = {}
     if not os.path.isdir(directory):
         return found
-    for name in sorted(os.listdir(directory)):
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return found
+    for name in sorted(names):
         if not name.endswith(".lock"):
             continue
         lock = read_lock(name)

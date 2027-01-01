@@ -105,8 +105,8 @@ def _resolve_launch() -> Tuple[str, List[str], bool]:
         args = [str(a) for a in parsed] if isinstance(parsed, list) else str(parsed).split()
         overridden = True
     else:
-        args = default_args()
         overridden = os.environ.get("ROBLOX_STUDIO_MCP_PROXY_COMMAND") is not None
+        args = [] if overridden else default_args()
     if overridden:
         shell = os.environ.get("ROBLOX_STUDIO_MCP_PROXY_SHELL") == "1"
     else:
@@ -257,8 +257,11 @@ async def _check(report: _Report, timeout: float, snapshot_path: Optional[str]) 
         elif studios:
             report.ok("%d Studio instance(s) connected" % len(studios))
         for row in studios:
-            name = row.get("name") or row.get("reported_name") or "?"
-            sid = row.get("id") or row.get("studio_id") or "?"
+            if not isinstance(row, dict):
+                report.line("        %r" % (row,))
+                continue
+            name = row.get("name") or row.get("reported_name") or row.get("placeName") or "?"
+            sid = row.get("id") or row.get("studioId") or row.get("studio_id") or "?"
             report.line("        %r (studio_id %s)" % (name, sid))
         if _NOT_REACHED in json.dumps(studios).lower():
             report.warn(
@@ -290,10 +293,17 @@ def _check_extended_contract(report: _Report) -> None:
             "not found (a checkout-only check), so not verified" % len(_EXTENDED_TOOLS)
         )
         return
-    with open(path, encoding="utf-8") as handle:
-        contract = json.load(handle)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            contract = json.load(handle)
+    except (OSError, ValueError) as exc:
+        report.warn("extended surface: could not read contract/tools.json (%s)" % exc)
+        return
+    if not isinstance(contract, dict):
+        report.warn("extended surface: contract/tools.json is not a JSON object")
+        return
     live = {t.name for t in _EXTENDED_TOOLS}
-    pinned = {str(t["name"]) for t in contract.get("tools") or []}
+    pinned = {str(t["name"]) for t in (contract.get("tools") or []) if isinstance(t, dict) and isinstance(t.get("name"), str)}
     if live == pinned:
         report.ok(
             "extended surface: %d/%d tools match contract/tools.json"

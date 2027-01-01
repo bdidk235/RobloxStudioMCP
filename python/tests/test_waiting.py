@@ -98,7 +98,8 @@ class TestProbeWrapper(unittest.TestCase):
         `[[` before it means the probe is returning a string.
         """
         code = build_probe("#game:GetDescendants() > 50")
-        self.assertIn("return (#game:GetDescendants() > 50)", code)
+        self.assertIn("return (", code)
+        self.assertIn("#game:GetDescendants() > 50", code)
         self.assertNotIn("[[", code)
         self.assertNotIn("]]", code)
 
@@ -106,7 +107,9 @@ class TestProbeWrapper(unittest.TestCase):
         # The 'return (...)' has to be inside the function. Compiling the
         # caller's text as a statement rejected 'true', which is not a Luau
         # statement, so the first real condition failed to compile.
-        self.assertIn("return (true)", build_probe("true"))
+        code = build_probe("true")
+        self.assertIn("return (", code)
+        self.assertIn("true", code)
 
     def test_the_probe_evaluates_rather_than_echoes(self):
         """A structural check on the generated code, since a string comparison
@@ -262,7 +265,7 @@ class TestErrorClassification(unittest.TestCase):
         self.assertIn(LUA_ERROR, ALL_CODES)
 
     def test_unknown_code_is_rejected_at_construction(self):
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             ToolError("NOT_A_REAL_CODE", "nope")
 
     def test_error_serialises_with_code_and_data(self):

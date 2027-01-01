@@ -53,8 +53,6 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
       - name: Download the DMG (no launch)
         id: dl
         shell: bash
@@ -71,6 +69,10 @@ jobs:
           # receives `printf %.1f` and dies with a syntax error - reported as
           # noise in a step that otherwise succeeded. No arithmetic, no quoting.
           report dmg_bytes "$(wc -c < "$dmg" | tr -d ' ')"
+          # Record hash for auditability. Roblox does not publish a pinned checksum
+          # for this endpoint; the SHA256 is reported so the artifact can be compared
+          # across runs, not treated as publisher verification.
+          report dmg_sha256 "$(shasum -a 256 "$dmg" | awk '{print $1}')"
           # The DMG is mounted for reading and never opened. `open` on this image
           # is what launches the installer, which is exactly what this workflow
           # must not do.
@@ -86,15 +88,25 @@ jobs:
           set -uo pipefail
           set +e   # see the header: `shell: bash` already implies -e, and a probe
                    # that finds nothing must not abort the report.
+          # Neutralize triple-backtick runs so untrusted command output cannot break
+          # out of fenced blocks in $GITHUB_STEP_SUMMARY (Markdown/HTML injection).
+          safe() { perl -pe 's/`{3,}/``\x{200B}`/g'; }
           {
+            echo "### Downloaded DMG (auditability, not publisher verification)"
+            echo '```'
+            printf 'bytes:  %s\n' "${{ steps.dl.outputs.dmg_bytes }}"
+            printf 'sha256: %s\n' "${{ steps.dl.outputs.dmg_sha256 }}"
+            echo "note: Roblox publishes no pinned checksum for this endpoint; hash is for run-to-run comparison."
+            echo '```'
+            echo
             echo "### Bundles in the DMG"
             echo '```'
-            find /tmp/mnt -maxdepth 2 -name '*.app' -type d
+            find /tmp/mnt -maxdepth 2 -name '*.app' -type d | safe
             echo '```'
             echo
             echo "### Top-level layout (depth 3, capped)"
             echo '```'
-            find /tmp/mnt -maxdepth 3 2>/dev/null | head -40
+            find /tmp/mnt -maxdepth 3 2>/dev/null | head -40 | safe
             echo '```'
             app="$(find /tmp/mnt -maxdepth 2 -name '*.app' -type d -print -quit 2>/dev/null)"
             if [ -z "$app" ]; then
@@ -106,7 +118,7 @@ jobs:
             echo
             echo "### Size of what shipped"
             echo '```'
-            du -sh "$app" 2>/dev/null || echo "(du failed)"
+            du -sh "$app" 2>/dev/null | safe || echo "(du failed)"
             echo "files: $(find "$app" -type f 2>/dev/null | wc -l | tr -d ' ')"
             echo '```'
             echo
@@ -135,7 +147,7 @@ jobs:
               urls="$(strings -a "$bin" 2>/dev/null \
                 | grep -Eo 'https://[A-Za-z0-9._/-]+' \
                 | grep -iE 'zip|setup|installer|client|app' \
-                | sort -u | head -12)"
+                | sort -u | head -12 | safe)"
               if [ -n "$urls" ]; then printf '%s\n' "$urls"
               else echo "(no download URL found in the stub binary)"; fi
             else
@@ -151,6 +163,9 @@ jobs:
         run: |
           set -uo pipefail
           set +e   # see the header
+          # Neutralize triple-backtick runs so untrusted command output cannot break
+          # out of fenced blocks in $GITHUB_STEP_SUMMARY (Markdown/HTML injection).
+          safe() { perl -pe 's/`{3,}/``\x{200B}`/g'; }
           # Guarded in the script, not only in the step's `if:`.
           app="${APP:-}"
           if [ -z "$app" ] || [ ! -d "$app" ]; then
@@ -179,7 +194,7 @@ jobs:
             echo '```'
             for k in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString \
                      CFBundleVersion LSMinimumSystemVersion; do
-              v="$(plutil -extract "$k" raw -o - "$contents/Info.plist" 2>/dev/null)"
+              v="$(plutil -extract "$k" raw -o - "$contents/Info.plist" 2>/dev/null | safe)"
               printf '%-28s %s\n' "$k" "${v:--}"
             done
             echo '```'
@@ -190,16 +205,16 @@ jobs:
             echo
             echo "### Architecture"
             echo '```'
-            file "$bin" 2>/dev/null || echo "(file failed)"
-            lipo -archs "$bin" 2>/dev/null || echo '(universal)'
+            file "$bin" 2>/dev/null | safe || echo "(file failed)"
+            lipo -archs "$bin" 2>/dev/null | safe || echo '(universal)'
             echo '```'
             echo
             echo "### Signature — the hardened runtime is the whole question"
             echo '```'
-            codesign -d --verbose=4 "$app" 2>&1 | head -20
+            codesign -d --verbose=4 "$app" 2>&1 | head -20 | safe
             echo
             echo "verify --deep --strict:"
-            codesign --verify --deep --strict --verbose=2 "$app" 2>&1 | head -5 \
+            codesign --verify --deep --strict --verbose=2 "$app" 2>&1 | head -5 | safe \
               || echo "(verification reported a problem, or the tool was refused)"
             echo '```'
             echo
@@ -207,7 +222,7 @@ jobs:
             echo "### foreign dylib can ever be loaded into this process"
             echo '```'
             ent="$(codesign -d --entitlements - --xml "$app" 2>&1 | tr -d '\0')"
-            found="$(printf '%s' "$ent" | grep -Eo '(allow-unsigned-executable-memory|disable-library-validation|get-task-allow|cs-debugger|app-sandbox)' | sort -u)"
+            found="$(printf '%s' "$ent" | grep -Eo '(allow-unsigned-executable-memory|disable-library-validation|get-task-allow|cs-debugger|app-sandbox)' | sort -u | safe)"
             if [ -n "$found" ]; then printf '%s\n' "$found"
             else echo "(none of those entitlements are present)"; fi
             echo '```'
@@ -220,7 +235,7 @@ jobs:
             # doubled list reads as two distinct search paths, which is not what
             # the binary actually says.
             rpaths="$(otool -l "$bin" 2>/dev/null | grep -A2 LC_RPATH \
-              | grep 'path ' | sed 's/^ *//' | sort -u)"
+              | grep 'path ' | sed 's/^ *//' | sort -u | safe)"
             if [ -n "$rpaths" ]; then printf '%s\n' "$rpaths"; else echo '(none)'; fi
             echo
             echo "-- non-system dependencies, existence checked --"
@@ -253,17 +268,17 @@ jobs:
             # dependency twice and the count doubles. The earlier run reported
             # "missing: 2" for a single unresolvable dylib, which reads as two
             # separate problems when it is one.
-            done < <(otool -L "$bin" 2>/dev/null | tail -n +2 | awk '{print $1}' | sort -u)
+            done < <(otool -L "$bin" 2>/dev/null | tail -n +2 | awk '{print $1}' | sort -u | safe)
             echo "missing: $miss"
             echo '```'
             echo
             echo "### Is there a WebKit / WebView analogue to hook?"
             echo '```'
             echo "-- linked frameworks matching webview/webkit --"
-            wl="$(otool -L "$bin" 2>/dev/null | grep -iE 'webview|webkit|electron')"
+            wl="$(otool -L "$bin" 2>/dev/null | grep -iE 'webview|webkit|electron' | safe)"
             if [ -n "$wl" ]; then printf '%s\n' "$wl"; else echo '(none)'; fi
             echo "-- WebKit inside the bundle --"
-            inb="$(find "$contents" -maxdepth 3 \( -iname '*WebKit*' -o -iname '*WebView*' \) 2>/dev/null | head -8)"
+            inb="$(find "$contents" -maxdepth 3 \( -iname '*WebKit*' -o -iname '*WebView*' \) 2>/dev/null | head -8 | safe)"
             if [ -n "$inb" ]; then printf '%s\n' "$inb"; else echo '(no bundled web runtime)'; fi
             echo "-- does the binary contain the exact string studio-offline hooks? --"
             n="$(strings -a "$bin" 2>/dev/null | grep -ciE 'WebView2|CreateCoreWebView2')"
@@ -280,7 +295,7 @@ jobs:
               [ "$n" -ge 10 ] && break
               tgt="$(readlink "$l" 2>/dev/null)"
               if [ -e "$l" ]; then st="ok     "; else st="BROKEN "; fi
-              printf '%s %s -> %s\n' "$st" "${l#$app/}" "${tgt:-?}"
+              printf '%s %s -> %s\n' "$st" "${l#$app/}" "${tgt:-?}" | safe
               n=$((n+1))
             done < <(find "$app" -type l 2>/dev/null | head -12)
             [ "$n" -eq 0 ] && echo '(no symlinks)'

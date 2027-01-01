@@ -68,7 +68,7 @@ import zlib
 from typing import Any, Dict, Optional, Tuple
 
 from ..roblox import RobloxStudio
-from .errors import CAPABILITY_DENIED, describe, ToolError
+from .errors import CAPABILITY_DENIED, INVALID_ARGUMENT, describe, ToolError
 from ..types import CallToolResult
 from .extensions import _confined
 # Shared with writer/grep/updater rather than a second copy: the writer
@@ -108,13 +108,21 @@ CS:CaptureScreenshot(function(id) contentId = id end)
 local deadline = os.clock() + 10
 while contentId == nil and os.clock() < deadline do task.wait(0.1) end
 if contentId == nil then
+    m:Destroy()
     return "ERR\tno contentId\t\t\t\t"
 end
 
 local img = AssetService:CreateEditableImageAsync(Content.fromUri(contentId))
 local w, h = math.floor(img.Size.X), math.floor(img.Size.Y)
-local raw = img:ReadPixelsBuffer(Vector2.new(0, 0), Vector2.new(w, h))
+local okRead, rawOrErr = pcall(function()
+    return img:ReadPixelsBuffer(Vector2.new(0, 0), Vector2.new(w, h))
+end)
 img:Destroy()
+if not okRead then
+    m:Destroy()
+    return "ERR\tread pixels failed: " .. tostring(rawOrErr):sub(1, 120) .. "\t\t\t\t"
+end
+local raw = rawOrErr
 -- Read once, here: the header needs the byte count, and reading it again from the
 -- encoded string would be a second source of truth.
 local n = buffer.len(raw)
@@ -131,7 +139,8 @@ local n = buffer.len(raw)
 -- so no byte reaches 0x80 and none is sign-extended.
 local b64 = buffer.tostring(ES:Base64Encode(raw))
 
-local chunkSize = tonumber(opts.chunk) or 120000
+local chunkSize = math.floor(tonumber(opts.chunk) or 120000)
+if chunkSize < 1 then chunkSize = 120000 end
 local written, total, failed = 0, 0, ""
 while total < #b64 do
     local piece = b64:sub(total + 1, total + chunkSize)
@@ -227,10 +236,17 @@ def encode_png(width: int, height: int, rgba: bytes) -> bytes:
 def _parse_header(text: str) -> Dict[str, Any]:
     fields = text.strip().split("\t")
     if len(fields) < 9:
-        raise ValueError(f"unexpected capture header: {describe(text[:200])}")
+        raise ToolError("UNKNOWN", f"unexpected capture header: {describe(text[:200])}")
     width, height, raw_len, b64_len, chunks, status, name, head, tail = fields[:9]
     if status != "ok":
-        raise RuntimeError(f"capture failed in Studio: {status}")
+        low = status.lower()
+        # Studio-side no-contentId is a timeout/wedge class, not a caller arg error.
+        if "no contentid" in low:
+            raise ToolError("TIMEOUT", f"capture failed in Studio: {status}")
+        # Preserve the existing SIZE_LIMIT contract for allocation/memory failures.
+        if "bad allocation" in low or "out of memory" in low or "string too long" in low:
+            raise ToolError("SIZE_LIMIT", f"capture failed in Studio: {status}")
+        raise ToolError("UNKNOWN", f"capture failed in Studio: {status}")
     return {
         "width": int(width),
         "height": int(height),
@@ -252,6 +268,8 @@ async def capture_rgba(
     :data:`MAX_BASE64_CHARS` the write is refused up front, because a partial
     capture is worse than an error.
     """
+    if isinstance(chunk, bool) or not isinstance(chunk, int) or chunk < 1:
+        raise ToolError("INVALID_ARGUMENT", f"chunk must be a positive integer, got {describe(chunk)}.")
     code = _CAPTURE_LUAU.replace("{CHUNK}", f"{{ chunk = {int(chunk)} }}")
     result: CallToolResult = await studio.call(
         "execute_luau", {"code": code, "datamodel_type": "Edit"}
@@ -259,10 +277,11 @@ async def capture_rgba(
     header = _parse_header(result.text())
     if header["base64_chars"] > MAX_BASE64_CHARS:
         await _discard(studio, header["module"])
-        raise RuntimeError(
+        raise ToolError(
+            "SIZE_LIMIT",
             f"{header['width']}x{header['height']} needs {header['base64_chars']} "
             f"base64 chars, over the measured {MAX_BASE64_CHARS} ceiling. "
-            f"Capture a smaller viewport, or tile the read instead."
+            f"Capture a smaller viewport, or tile the read instead.",
         )
 
     path = f"{_SCRATCH_ROOT}.{header['module']}"
@@ -290,11 +309,17 @@ async def capture_rgba(
     return header["width"], header["height"], rgba, header
 
 
+def _lua_quote(value: str) -> str:
+    # Lua string literal content with basic escaping.
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+
+
 async def _discard(studio: RobloxStudio, module: str) -> None:
     """Remove the scratch module, whatever happened. It is studio-only."""
+    module_lit = _lua_quote(module)
     code = (
         'local h = game:GetService("PluginGuiService"):FindFirstChild("RBXCapture")\n'
-        f'local m = h and h:FindFirstChild("{module}")\n'
+        f'local m = h and h:FindFirstChild("{module_lit}")\n'
         "if m then m:Destroy() end"
     )
     try:
@@ -343,15 +368,16 @@ def _write_atomic(path: str, data: bytes) -> None:
         raise
 
 
-def _errno_name(exc: OSError) -> str:
-    """``ENOENT``-style name for an OS error.
+def _errno_name(exc: BaseException) -> str:
+    """``ENOENT``-style name for an OS/path error.
 
     The symbolic name rather than the number or ``strerror``: the number is
     platform-specific and ``strerror`` is per-OS prose. A stable name is what
     makes ``data.errno`` a branch key instead of something to string-match.
     """
-    if exc.errno is not None:
-        return _errno.errorcode.get(exc.errno, "E%d" % exc.errno)
+    err_no = getattr(exc, "errno", None)
+    if isinstance(err_no, int):
+        return _errno.errorcode.get(err_no, "E%d" % err_no)
     return type(exc).__name__
 
 
@@ -397,6 +423,90 @@ async def capture_png(
     the capture's own metadata attached, so a caller is never left with "it
     failed" and nothing to show for it. See :data:`_CAPTURE_OK_RECOVERY`.
     """
+    # Confine save_path before touching Studio or the filesystem. This blocks
+    # outside-root writes/temp files and avoids leaking path existence via a
+    # pre-capture is_dir() probe. We resolve/confine manually so an existing
+    # directory inside the root gets INVALID_ARGUMENT (write-target problem),
+    # while an outside-root path is refused as CAPABILITY_DENIED without probing it.
+    if save_path is not None:
+        if not isinstance(save_path, str):
+            raise ToolError(
+                INVALID_ARGUMENT,
+                f"save_path must be a string, got {describe(save_path)}.",
+            )
+        if not save_path.strip():
+            raise ToolError(
+                INVALID_ARGUMENT,
+                "save_path must be a non-empty string when provided.",
+            )
+        from .extensions import ALLOW_OUTSIDE_ENV_VAR, FILE_ROOT_ENV_VAR, MAX_FILE_BYTES, confinement_allows_outside, file_root
+        raw = Path(save_path).expanduser()
+        if not raw.is_absolute():
+            raw = (Path(os.getcwd()) / raw)
+        try:
+            resolved = raw.resolve()
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ToolError(
+                INVALID_ARGUMENT,
+                f"file_path could not be resolved: {describe(save_path)}. {_CAPTURE_OK_RECOVERY}",
+                path=save_path,
+                errno=_errno_name(exc),
+            ) from None
+        root = file_root()
+        if not confinement_allows_outside():
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                raise ToolError(
+                    CAPABILITY_DENIED,
+                    f"save_path is outside the file root. {describe(save_path)} "
+                    f"resolves to {describe(str(resolved))}, which is outside "
+                    f"{describe(str(root))}. Pass a path inside the root; only the "
+                    f"server operator can widen it ({FILE_ROOT_ENV_VAR}) or lift "
+                    f"confinement ({ALLOW_OUTSIDE_ENV_VAR}=1).",
+                    path=str(resolved),
+                    root=str(root),
+                ) from None
+        save_path = str(resolved)
+        try:
+            exists = Path(save_path).exists()
+            is_dir = Path(save_path).is_dir()
+            is_file = Path(save_path).is_file()
+        except OSError:
+            exists = False
+            is_dir = False
+            is_file = False
+        if is_dir:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"save_path names a directory, not a file: {describe(save_path)}. "
+                f"Pass a file path whose parent directory exists. {_CAPTURE_OK_RECOVERY}",
+                save_path=save_path,
+                recovery=_CAPTURE_OK_RECOVERY,
+            )
+        if exists and not is_file:
+            raise ToolError(
+                "INVALID_ARGUMENT",
+                f"save_path exists but is not a regular file: {describe(save_path)}. "
+                f"Pass a normal file path. {_CAPTURE_OK_RECOVERY}",
+                save_path=save_path,
+                recovery=_CAPTURE_OK_RECOVERY,
+            )
+        try:
+            if exists and is_file:
+                size = Path(save_path).stat().st_size
+                if size > MAX_FILE_BYTES:
+                    raise ToolError(
+                        "SIZE_LIMIT",
+                        f"file is {size:,} bytes, over the {MAX_FILE_BYTES:,}-byte limit for this tool.",
+                        size=size,
+                        limit=MAX_FILE_BYTES,
+                        recovery=_CAPTURE_OK_RECOVERY,
+                    )
+        except OSError:
+            # Let the actual write report unwritable/unreadable destination state.
+            pass
+
     width, height, rgba, info = await capture_rgba(studio, chunk=chunk)
     png = encode_png(width, height, rgba)
 
@@ -411,35 +521,6 @@ async def capture_png(
         "captured_at": captured_at,
     }
     if save_path:
-        # Confined before anything touches the disk: without this, `save_path`
-        # truncates any user-writable file with PNG bytes while the tool
-        # advertises `readOnlyHint`. A capture outside the working directory
-        # is refused with CAPABILITY_DENIED, naming the recovery.
-        #
-        # An existing directory skips confinement and fails at the write with
-        # INVALID_ARGUMENT as before: `_confined` refuses non-files with a
-        # read-tool message ("these tools read files"), which would lie about
-        # a write destination, and a directory is not writable either way.
-        try:
-            destination_is_dir = Path(save_path).expanduser().resolve().is_dir()
-        except (OSError, RuntimeError):
-            destination_is_dir = False
-        if not destination_is_dir:
-            try:
-                save_path = str(_confined(save_path))
-            except ToolError as exc:
-                # `_confined` speaks for read tools (operator env vars, a file
-                # root this tool's caller never named). Same code, recovery
-                # rewritten for a write: the actionable half is the path.
-                raise ToolError(
-                    CAPABILITY_DENIED,
-                    f"save_path is outside the working directory: "
-                    f"{describe(save_path)}. Pass a save_path inside the "
-                    f"working directory, or omit save_path to get png_base64 "
-                    f"in the result.",
-                    path=str(exc.data.get("path", save_path)),
-                    root=str(exc.data.get("root", "")),
-                ) from None
         # `INVALID_ARGUMENT`, not a code of our own inventing. The refusal is
         # about the value the caller supplied: a path that cannot be written is
         # one they have to change. It was `INTERNAL_ERROR`, which is not in

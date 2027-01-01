@@ -117,6 +117,23 @@ class UpdateResult:
         return "; ".join(parts) if parts else "No changes."
 
 
+def _coerce_replace_all(value: Any, index: int) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        if value in (0, 1):
+            return bool(value)
+        raise _edit_fault(index, "replace_all", "must be a boolean,", f"got {describe(value)}.")
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("true", "1", "yes", "on"):
+            return True
+        if lowered in ("false", "0", "no", "off"):
+            return False
+        raise _edit_fault(index, "replace_all", "must be a boolean,", f"got {describe(value)}.")
+    raise _edit_fault(index, "replace_all", "must be a boolean,", f"got {describe(value)}.")
+
+
 def _normalize_edit(edit: EditInput, index: int) -> Tuple[str, str, bool]:
     """Normalize one edit to an (old_string, new_string, replace_all) triple.
 
@@ -125,12 +142,22 @@ def _normalize_edit(edit: EditInput, index: int) -> Tuple[str, str, bool]:
     faults are reachable without going through the server's own validation.
     """
     if isinstance(edit, (tuple, list)):
+        if len(edit) != 2:
+            raise _edit_fault(
+                index, "", "tuple/list edit must have exactly 2 items (old_string, new_string),",
+                f"got {len(edit)} items: {describe(edit)}.",
+            )
         old_str, new_str = edit
+        if not isinstance(old_str, str):
+            raise _edit_fault(index, "old_string", "must be a string,", f"got {describe(old_str)}.")
+        if not isinstance(new_str, str):
+            raise _edit_fault(index, "new_string", "must be a string,", f"got {describe(new_str)}. Use \"\" to delete the matched text.")
         return old_str, new_str, False
     if isinstance(edit, Mapping):
         old_str = edit.get("old_string", edit.get("oldString"))
         new_str = edit.get("new_string", edit.get("newString"))
-        replace_all = bool(edit.get("replace_all", edit.get("replaceAll", False)))
+        raw_replace_all = edit.get("replace_all", edit.get("replaceAll", False))
+        replace_all = _coerce_replace_all(raw_replace_all, index)
         if not isinstance(old_str, str):
             raise _edit_fault(
                 index, "old_string", "must be a string,",
@@ -149,12 +176,19 @@ def _normalize_edit(edit: EditInput, index: int) -> Tuple[str, str, bool]:
 
 
 def _all_spans(source: str, needle: str) -> List[Tuple[int, int]]:
-    """Every ``(start, end)`` where ``needle`` appears, overlaps included."""
+    """Every ``(start, end)`` where ``needle`` appears, non-overlapping.
+
+    Non-overlapping matches match Python's replacement semantics and avoid
+    corrupting previously-inserted text when applying spans in reverse.
+    """
     spans: List[Tuple[int, int]] = []
+    if not needle:
+        return spans
     start = source.find(needle)
     while start != -1:
-        spans.append((start, start + len(needle)))
-        start = source.find(needle, start + 1)
+        end = start + len(needle)
+        spans.append((start, end))
+        start = source.find(needle, end)
     return spans
 
 
@@ -173,10 +207,15 @@ def _span_for_line_run(source: str, query_lines: List[str]) -> List[Tuple[int, i
     for line in src_lines[:-1]:
         offsets.append(offsets[-1] + len(line) + 1)
     spans: List[Tuple[int, int]] = []
-    for start in range(len(src_lines) - count + 1):
+    start = 0
+    limit = len(src_lines) - count + 1
+    while start < limit:
         if all(src_lines[start + k].rstrip() == wanted[k] for k in range(count)):
             last = start + count - 1
             spans.append((offsets[start], offsets[last] + len(src_lines[last])))
+            start += count  # non-overlapping, same as _all_spans
+        else:
+            start += 1
     return spans
 
 

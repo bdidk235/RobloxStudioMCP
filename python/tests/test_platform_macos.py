@@ -420,6 +420,7 @@ class Termination(unittest.TestCase):
 
     def test_macos_uses_kill(self):
         with mock.patch.object(platform, "is_windows", return_value=False), \
+             mock.patch.object(platform, "is_wsl", return_value=False), \
              mock.patch.object(platform.subprocess, "run") as run:
             platform.terminate(4700)
         self.assertEqual(run.call_args.args[0][:2], ["kill", "-9"])
@@ -492,6 +493,7 @@ class TerminateProcessRouting(unittest.TestCase):
 
     def test_macos_asks_with_sigterm_then_forces_with_kill(self):
         with mock.patch.object(platform, "is_windows", return_value=False), \
+             mock.patch.object(platform, "is_wsl", return_value=False), \
              mock.patch.object(platform.subprocess, "run") as run, \
              mock.patch.object(platform.os, "kill") as kill, \
              mock.patch.object(instance, "_pid_alive", return_value=True):

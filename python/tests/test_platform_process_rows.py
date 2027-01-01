@@ -93,5 +93,19 @@ class TheFallback(unittest.TestCase):
         self.assertIs(rows[0], native[0])
 
 
+
+class PowershellJsonParsing(unittest.TestCase):
+    def test_accepts_scalar_json(self):
+        with mock.patch.object(platform, "_powershell", return_value="noise\n12345\n"):
+            self.assertEqual(platform._powershell_json("ignored"), 12345)
+
+    def test_prefers_first_valid_object_even_when_value_contains_bracket(self):
+        raw = 'prefix {"CommandLine":"[DEV] Place.rbxl","OwningProcess":7} suffix'
+        with mock.patch.object(platform, "_powershell", return_value=raw):
+            self.assertEqual(
+                platform._powershell_json("ignored"),
+                {"CommandLine": "[DEV] Place.rbxl", "OwningProcess": 7},
+            )
+
 if __name__ == "__main__":
     unittest.main()

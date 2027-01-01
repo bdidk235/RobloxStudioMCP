@@ -34,6 +34,26 @@ def _cached(source, cached=True):
 
 
 class MakeThrowawayPlace(unittest.TestCase):
+    def test_copy_failure_removes_partial_temp_file(self):
+        with tempfile.TemporaryDirectory() as home:
+            source = _source_file(home)
+            created = {}
+
+            real_mkstemp = tempfile.mkstemp
+
+            def tracked_mkstemp(*args, **kwargs):
+                handle, path = real_mkstemp(*args, **kwargs)
+                created["path"] = path
+                return handle, path
+
+            with _cached(source):
+                with mock.patch.object(inst.tempfile, "mkstemp", side_effect=tracked_mkstemp):
+                    with mock.patch.object(inst.shutil, "copyfile", side_effect=OSError("disk full")):
+                        with self.assertRaises(OSError):
+                            inst.make_throwaway_place()
+            self.assertIn("path", created)
+            self.assertFalse(os.path.exists(created["path"]))
+
     def test_copy_lands_in_the_temp_dir_with_the_guarded_name(self):
         with tempfile.TemporaryDirectory() as home:
             source = _source_file(home)

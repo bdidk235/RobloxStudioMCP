@@ -305,6 +305,31 @@ class InapplicableArgumentsAreRefused(unittest.TestCase):
             self._call(None, {"action": "stop", "dry_run": True})
         self.assertIn("studio_id is required", caught.exception.message)
 
+    def test_stop_rejects_non_boolean_dry_run(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        with self.assertRaises(ToolError) as caught:
+            self._call(None, {"action": "stop", "studio_id": "s1", "dry_run": "false"})
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("dry_run must be a boolean", caught.exception.message)
+
+    def test_manage_instance_rejects_irrelevant_cross_action_params(self):
+        from roblox_studio_mcp.extended.errors import ToolError
+
+        cases = [
+            ({"action": "list", "universe_id": 1}, "universe_id"),
+            ({"action": "places", "place_path": "x.rbxl"}, "place_path"),
+            ({"action": "make_place", "place_path": "x.rbxl"}, "place_path"),
+            ({"action": "launch_uri", "place_id": 1, "place_path": "x.rbxl"}, "place_path"),
+            ({"action": "stop", "studio_id": "s1", "place_id": 1}, "place_id"),
+        ]
+        for args, needle in cases:
+            with self.subTest(args=args):
+                with self.assertRaises(ToolError) as caught:
+                    self._call(None, args)
+                self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+                self.assertIn(needle, caught.exception.message)
+
 
 class AdvertisedContractEdges(unittest.TestCase):
     """Regressions for schema/handler mismatches that made args unreachable."""
@@ -377,10 +402,111 @@ class AdvertisedContractEdges(unittest.TestCase):
     def test_wait_for_rejects_zero_and_non_positive_timeout(self):
         from roblox_studio_mcp.extended.errors import ToolError
 
-        for bad in (0, 0.0, -1, "3", True, False):
+        for bad in (0, 0.0, -1, "3", True, False, float("inf"), float("nan")):
             with self.subTest(bad=bad):
                 with self.assertRaises(ToolError) as caught:
                     self._wait_timeout({"condition": "true", "timeout_seconds": bad})
                 self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
                 self.assertIn("timeout_seconds", caught.exception.message)
 
+
+
+class ReviewRoundValidationTests(unittest.TestCase):
+    def test_script_search_read_rejects_bad_max_results_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_search_and_read"](
+                    client, {"root_path": "game.ServerScriptService", "max_results": "10"}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_script_search_read_rejects_bad_query_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_search_and_read"](
+                    client, {"root_path": "game.ServerScriptService", "query": ["x"]}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_insert_asset_rejects_bad_file_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_insert_asset_from_file"](
+                    client, {"file_path": "x.lua", "file_type": 123}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_execute_file_rejects_bad_datamodel_type(self):
+        async def go():
+            client = None
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_execute_luau_from_file"](
+                    client, {"file_path": "x.lua", "datamodel_type": {"bad": True}}
+                )
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_script_grep_rejects_bad_context_lines_and_regex_types(self):
+        async def go():
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_grep"](None, {"query": "x", "context_lines": "2"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_grep"](None, {"query": "x", "regex": "true"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_grep"](None, {"query": "x", "max_results": "5"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_script_grep"](None, {"query": "x", "instance_type": 1})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_breakpoints_reject_bad_line_type_and_bool(self):
+        async def go():
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_breakpoints"](None, {"script_path": "S", "line": "3"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_breakpoints"](None, {"script_path": "S", "line": True})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_breakpoints"](None, {"script_path": "S", "line": 0})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_list_studios_rejects_bad_refresh_and_resolve_types(self):
+        async def go():
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_list_studios"](None, {"refresh": "false"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_list_studios"](None, {"resolve": "nope"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+    def test_tree_snapshot_rejects_bad_bounds_types(self):
+        async def go():
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_tree_snapshot"](None, {"max_depth": "2"})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+            with self.assertRaises(es.ToolError) as caught:
+                await es._EXTENDED_HANDLERS["extended_tree_snapshot"](None, {"max_nodes": True})
+            self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+        asyncio.run(go())
+
+        asyncio.run(go())

@@ -484,10 +484,10 @@ def _path_after(args: str, flag: str) -> Optional[str]:
        path is last on the line and contains a space, so rule 1 does not apply and
        rule 2 must not fire on a space that is *inside* the value.
     """
-    index = args.find(flag)
-    if index < 0:
+    match = re.search(r"(?:^|\s)" + re.escape(flag) + r"(?=\s|$)", args)
+    if match is None:
         return None
-    rest = args[index + len(flag):].lstrip()
+    rest = args[match.end():].lstrip()
     if not rest:
         return None
     if rest.startswith('"'):
@@ -602,14 +602,21 @@ def place_session_path(text: str) -> Optional[str]:
     return None
 
 
+#: Ceiling for whole-log reads that are not on the identity hot path.
+#: These reads exist because the relevant line can appear deep in a log, but an
+#: unbounded read turns a hostile/corrupt/user-writable file into an OOM.
+MAX_LOG_READ_BYTES = 8 * 1024 * 1024
+
+
 def read_place_session_path(path: str) -> Optional[str]:
     """Read one log's place-session path, or ``None`` if unreadable or absent.
 
-    Whole-file read, deliberately. See :func:`place_session_path`.
+    Whole-file read in principle, but bounded defensively. See
+    :func:`place_session_path`.
     """
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            return place_session_path(handle.read())
+            return place_session_path(handle.read(MAX_LOG_READ_BYTES + 1)[:MAX_LOG_READ_BYTES])
     except OSError:
         return None
 
@@ -893,8 +900,8 @@ def parse_process_started(value: Any) -> Optional[float]:
     """Epoch seconds from a process creation time, or ``None`` if unparseable.
 
     Handles the ``/Date(ms)/`` form that ``Get-CimInstance | ConvertTo-Json``
-    actually produces, plus the plain ISO and US-shaped strings, because a caller
-    that only has one of them should not have to know which.
+    actually produces, plus plain ISO/US-shaped strings and macOS
+    ``ps -axo lstart`` / Roblox log timestamps (``%a %b %d %H:%M:%S %Y``).
     """
     if isinstance(value, (int, float)):
         return float(value)
@@ -908,15 +915,42 @@ def parse_process_started(value: Any) -> Optional[float]:
 
     import datetime as _dt
 
-    for fmt in ("%m/%d/%Y %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%m/%d/%Y %I:%M:%S %p"):
+    for fmt in (
+        "%m/%d/%Y %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+        "%m/%d/%Y %I:%M:%S %p",
+        "%a %b %d %H:%M:%S %Y",
+    ):
         try:
-            return _dt.datetime.strptime(text, fmt).timestamp()
+            parsed = _dt.datetime.strptime(text, fmt)
+            # Naive local/UTC-agnostic wall-clock strings (CIM/lstart) are treated
+            # as local time by timestamp() semantics via naive datetime -> local.
+            # fromisoformat handles explicit offsets below.
+            return parsed.timestamp()
         except ValueError:
             continue
     try:
         return _dt.datetime.fromisoformat(text).timestamp()
     except ValueError:
-        return None
+        pass
+
+    # Locale-independent fallback for lstart format: "Mon Sep 28 02:36:04 2026"
+    months = {
+        "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
+        "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
+    }
+    parts = text.split()
+    if len(parts) == 5:
+        _dow, mon, day, clock, year = parts
+        month = months.get(mon)
+        if month is not None:
+            try:
+                hh, mm, ss = (int(x) for x in clock.split(":"))
+                dt = _dt.datetime(int(year), month, int(day), hh, mm, ss)
+                return dt.timestamp()
+            except Exception:
+                return None
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -1025,20 +1059,23 @@ def open_outcome(text: str) -> Dict[str, Any]:
 def read_open_outcome(path: str) -> Optional[Dict[str, Any]]:
     """Read one log's place-open outcome, or ``None`` if unreadable.
 
-    This reads the **whole** file, unlike :func:`read_identity`. The identity
-    lines sit in the first 4 KB, but the outcome lines appear whenever the load
-    finished, which for a slow place is deep into the log. So the prefix that makes
-    the identity sweep cheap would silently report "no outcome" here, and the
-    outcome is the whole point of this function. Kept off the hot path for that
-    reason: only a failure diagnosis pays for it.
+    This reads the **whole** file in principle, unlike :func:`read_identity`.
+    The identity lines sit in the first 4 KB, but the outcome lines appear whenever
+    the load finished, which for a slow place is deep into the log. So the prefix
+    that makes the identity sweep cheap would silently report "no outcome" here,
+    and the outcome is the whole point of this function. Kept off the hot path for
+    that reason: only a failure diagnosis pays for it, and reads are bounded.
     """
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            text = handle.read()
+            raw = handle.read(MAX_LOG_READ_BYTES + 1)
+            truncated = len(raw) > MAX_LOG_READ_BYTES
+            text = raw[:MAX_LOG_READ_BYTES]
     except OSError:
         return None
     outcome = open_outcome(text)
     outcome["log"] = platform.basename(path)
+    outcome["truncated"] = truncated
     return outcome
 
 
@@ -1120,7 +1157,11 @@ def _list_logs(directory: str) -> List[tuple]:
     at creation, so the order is stable while the file grows.
     """
     entries: List[tuple] = []
-    for name in os.listdir(directory):
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return entries
+    for name in names:
         if not name.endswith(".log"):
             continue
         stamp = stamp_seconds(name)

@@ -30,7 +30,6 @@ SRC = os.path.join(ROOT, "python", "src")
 TESTS = os.path.join(ROOT, "python", "tests")
 EXTRA = [
     os.path.join(ROOT, "contract"),
-    os.path.join(SRC, "roblox_studio_mcp", "skills"),
 ]
 
 

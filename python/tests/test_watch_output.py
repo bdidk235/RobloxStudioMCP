@@ -99,6 +99,17 @@ class WatchOutput(unittest.TestCase):
             self._call(_watch_returning(CONSOLE), pattern="([unclosed")
         self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
 
+    def test_pattern_too_long_is_rejected(self):
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), pattern="a" * 257)
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_nested_quantifier_pattern_is_rejected(self):
+        # Guard against catastrophic backtracking-style patterns.
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), pattern="(a+)+$")
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
     # -- cap ---------------------------------------------------------------- #
 
     def test_max_lines_caps_and_keeps_the_newest(self):
@@ -128,19 +139,25 @@ class WatchOutput(unittest.TestCase):
                 self._call(_watch_returning(CONSOLE), max_lines=bad)
             self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
 
-    def test_a_numeric_string_cap_is_accepted(self):
-        """`"50"` is a plausible thing for a caller to send, and the schema says
-        integer, so coercing it is friendlier than failing. Pinned so the
-        behaviour is a decision rather than an accident."""
-        got = self._payload(self._call(_watch_returning(CONSOLE), max_lines="2"))
-        self.assertEqual(got["returned"], 2)
+    def test_a_numeric_string_cap_is_rejected(self):
+        """The schema declares an integer; silently coercing strings hides
+        caller bugs and diverges from strict argument validation elsewhere."""
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), max_lines="2")
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
 
-    def test_a_fractional_cap_truncates_rather_than_failing(self):
-        """Also pinned, because it is surprising enough to be worth a test: 1.5
-        becomes 1, not an error. Rejection was considered and not chosen, since
-        a cap is a ceiling and rounding it down cannot return too much."""
-        got = self._payload(self._call(_watch_returning(CONSOLE), max_lines=1.5))
-        self.assertEqual(got["returned"], 1)
+    def test_a_fractional_cap_is_rejected(self):
+        """Fractional caps are not an integer contract; reject them rather than
+        silently truncating."""
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), max_lines=1.5)
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_max_lines_upper_bound_is_rejected(self):
+        with self.assertRaises(es.ToolError) as caught:
+            self._call(_watch_returning(CONSOLE), max_lines=5001)
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("5000", caught.exception.message)
 
     def test_zero_is_not_silently_the_default(self):
         """`0 or 200` used to swallow this: 0 is falsy, so a caller asking for
@@ -233,6 +250,36 @@ class CursorKeying(unittest.TestCase):
 
         for key in [k for k in ext._WATCH_STATES if k.startswith("cursor-")]:
             del ext._WATCH_STATES[key]
+
+    def test_non_string_studio_id_is_rejected(self):
+        import asyncio
+        client = _MeshClient([{"id": "cursor-a", "name": "A"}], ["line one"])
+        with self.assertRaises(es.ToolError) as caught:
+            asyncio.run(es._call_watch_output(client, {"studio_id": 123}))
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("studio_id must be a string", caught.exception.message)
+
+    def test_unhashable_studio_id_is_rejected_as_invalid_argument(self):
+        import asyncio
+        client = _MeshClient([{"id": "cursor-a", "name": "A"}], ["line one"])
+        with self.assertRaises(es.ToolError) as caught:
+            asyncio.run(es._call_watch_output(client, {"studio_id": {"bad": True}}))
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+
+    def test_non_string_studio_id_is_rejected(self):
+        import asyncio
+        client = _MeshClient([{"id": "cursor-a", "name": "A"}], ["line one"])
+        with self.assertRaises(es.ToolError) as caught:
+            asyncio.run(es._call_watch_output(client, {"studio_id": 123}))
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
+        self.assertIn("studio_id must be a string", caught.exception.message)
+
+    def test_unhashable_studio_id_is_rejected_as_invalid_argument(self):
+        import asyncio
+        client = _MeshClient([{"id": "cursor-a", "name": "A"}], ["line one"])
+        with self.assertRaises(es.ToolError) as caught:
+            asyncio.run(es._call_watch_output(client, {"studio_id": {"bad": True}}))
+        self.assertEqual(caught.exception.code, "INVALID_ARGUMENT")
 
     def test_an_omitted_pin_shares_the_explicit_pins_cursor(self):
         """One Studio polled both ways must not report everything twice.

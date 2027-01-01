@@ -227,7 +227,7 @@ class TestTheDeclarationIsWhatItClaims(unittest.TestCase):
         urls = re.findall(r'(?m)^([A-Za-z][\w-]*)\s*=\s*"([^"]+)"', _section("project.urls"))
         found = dict(urls)
         for label in ("Homepage", "Repository", "Issues", "Documentation"):
-            self.assertIn(label, f"missing Project-URL {label}: {found}")
+            self.assertIn(label, found, f"missing Project-URL {label}: {found}")
         for label, url in urls:
             self.assertTrue(url.startswith("https://"), f"{label} is not https: {url}")
             self.assertTrue(
@@ -445,7 +445,7 @@ class TestTheBuiltWheelCarriesTheMetadata(unittest.TestCase):
             if ", " in url
         )
         for label in ("Homepage", "Repository", "Issues", "Documentation"):
-            self.assertIn(label, f"METADATA carries no Project-URL {label}: {urls}")
+            self.assertIn(label, urls, f"METADATA carries no Project-URL {label}: {urls}")
 
     def test_the_license_file_is_in_the_wheel(self):
         names = self.built["payload"]["names"]

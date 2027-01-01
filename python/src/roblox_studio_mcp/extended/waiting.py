@@ -47,11 +47,12 @@ Design notes that matter in practice:
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from typing import Awaitable, Callable, List, Literal, Optional, TypedDict
 from ..roblox import RobloxStudio
 from ..types import CallToolResult
-from .errors import ToolError, classify
+from .errors import ToolError, classify, describe
 
 #: First poll delay, seconds. Small, because most conditions resolve fast.
 MIN_POLL = 0.25
@@ -170,7 +171,9 @@ def build_probe(condition: str) -> str:
     """
     return (
         "local ok, value = pcall(function()\n"
-        "  return (" + condition + ")\n"
+        "  return (\n"
+        "    " + condition + "\n"
+        "  )\n"
         "end)\n"
         "if not ok then return \"false\\tTHREW\\t\" .. tostring(value) end\n"
         "return tostring(value)\n"
@@ -298,7 +301,24 @@ async def wait_for(
     """
     if not condition or not condition.strip():
         raise ToolError("INVALID_ARGUMENT", "condition must be a non-empty expression")
-    budget = max(MIN_POLL, min(float(timeout_seconds), MAX_WAIT))
+    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "timeout_seconds must be a number above 0, got %s." % describe(timeout_seconds),
+        )
+    try:
+        budget_raw = float(timeout_seconds)
+    except (TypeError, ValueError):
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "timeout_seconds must be a number above 0, got %s." % describe(timeout_seconds),
+        )
+    if not math.isfinite(budget_raw) or budget_raw <= 0:
+        raise ToolError(
+            "INVALID_ARGUMENT",
+            "timeout_seconds must be a number above 0, got %s." % describe(timeout_seconds),
+        )
+    budget = max(MIN_POLL, min(budget_raw, MAX_WAIT))
     probe = build_probe(condition)
     now = clock or time.monotonic
     nap = sleep or asyncio.sleep
